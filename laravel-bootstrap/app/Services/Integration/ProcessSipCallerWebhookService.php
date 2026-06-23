@@ -1,0 +1,79 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Integration;
+
+use App\Models\CampaignDispatch;
+use App\Models\SipCallerAccount;
+use App\Models\WebhookReceipt;
+use App\Repositories\CampaignDispatchRepository;
+use App\Services\Bitrix24\Bitrix24Client;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
+
+class ProcessSipCallerWebhookService
+{
+    public function __construct(
+        private readonly CampaignDispatchRepository $dispatchRepository,
+        private readonly Bitrix24Client $bitrix24Client,
+    ) {
+    }
+
+    public function process(array $payload, ?string $signature, ?SipCallerAccount $account = null): WebhookReceipt
+    {
+        $dispatch = $this->resolveDispatch($payload, $account);
+        $receipt = WebhookReceipt::query()->create([
+            'portal_id' => $account?->portal_id ?? $dispatch?->portal_id,
+            'sipcaller_account_id' => $account?->id ?? $dispatch?->sipcaller_account_id,
+            'source' => 'sipcaller',
+            'external_event_id' => (string) (Arr::get($payload, 'eventId') ?? Arr::get($payload, 'id') ?? ''),
+            'signature' => $signature,
+            'status' => 'received',
+            'payload' => $payload,
+            'processed_at' => Carbon::now(),
+        ]);
+
+        if ($dispatch instanceof CampaignDispatch) {
+            $status = (string) (Arr::get($payload, 'outcome') ?? Arr::get($payload, 'status') ?? 'processed');
+            $dispatch = $this->dispatchRepository->markCompleted($dispatch, $status, $payload);
+            $this->updateBitrixEntity($dispatch, $payload);
+            $receipt->forceFill(['status' => 'processed'])->save();
+        }
+
+        return $receipt->refresh();
+    }
+
+    private function resolveDispatch(array $payload, ?SipCallerAccount $account): ?CampaignDispatch
+    {
+        $campaignId = (string) (Arr::get($payload, 'campaignId') ?? Arr::get($payload, 'campaign.id') ?? '');
+        $phoneNumber = (string) (Arr::get($payload, 'number') ?? Arr::get($payload, 'phoneNumber') ?? '');
+
+        if ($campaignId === '' || $phoneNumber === '') {
+            return null;
+        }
+
+        return CampaignDispatch::query()
+            ->when($account !== null, fn ($query) => $query->where('sipcaller_account_id', $account->id))
+            ->where('campaign_id', $campaignId)
+            ->where('phone_number', $phoneNumber)
+            ->latest('id')
+            ->first();
+    }
+
+    private function updateBitrixEntity(CampaignDispatch $dispatch, array $payload): void
+    {
+        $fields = Arr::get($payload, 'crm_fields');
+
+        if (! is_array($fields) || $dispatch->portal === null) {
+            return;
+        }
+
+        $this->bitrix24Client->updateCrmItem(
+            $dispatch->portal,
+            $dispatch->bitrix_entity_type_id,
+            $dispatch->bitrix_entity_id,
+            $fields,
+        );
+    }
+}
