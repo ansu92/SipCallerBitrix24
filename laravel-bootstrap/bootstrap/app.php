@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Http\Middleware\AllowBitrixIframeEmbedding;
 use App\Http\Middleware\ResolveBitrixLocale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -16,6 +17,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->use([
+            AllowBitrixIframeEmbedding::class,
+        ]);
         $middleware->alias([
             'resolve.bitrix.locale' => ResolveBitrixLocale::class,
         ]);

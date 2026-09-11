@@ -33,7 +33,7 @@ class SipCallerSettingsService
             ],
             [
                 'api_key_token' => (string) $data['api_key_token'],
-                'default_campaign_id' => $data['default_campaign_id'] !== '' ? (string) $data['default_campaign_id'] : null,
+                'default_campaign_id' => null,
                 'webhook_secret' => $data['webhook_secret'] !== '' ? (string) $data['webhook_secret'] : null,
                 'is_active' => true,
                 'metadata' => [
@@ -58,6 +58,16 @@ class SipCallerSettingsService
             return [];
         }
 
+        if (array_is_list($items) && isset($items[0]) && is_array($items[0]) && isset($items[0]['id'])) {
+            // OK: array plano de campañas, ya está listo para iterar
+        } elseif (isset($items['data']) && is_array($items['data']) && array_is_list($items['data'])) {
+            $items = $items['data'];
+        }
+
+        if (! is_array($items) || $items === []) {
+            return [];
+        }
+
         $options = [];
 
         foreach ($items as $item) {
@@ -72,9 +82,21 @@ class SipCallerSettingsService
                 continue;
             }
 
+            $varNames = [];
+            if (isset($item['varNames']) && is_array($item['varNames']) && $item['varNames'] !== []) {
+                foreach ($item['varNames'] as $vn) {
+                    if (is_string($vn) && $vn !== '') {
+                        $varNames[] = $vn;
+                    }
+                }
+            }
+
             $options[] = [
                 'id' => (string) $campaignId,
                 'name' => (string) $campaignName,
+                'state' => isset($item['state']) ? (string) $item['state'] : null,
+                'numbers_count' => isset($item['numbersCount']) ? (int) $item['numbersCount'] : null,
+                'var_names' => $varNames,
             ];
         }
 

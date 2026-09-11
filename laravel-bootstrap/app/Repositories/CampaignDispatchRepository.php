@@ -17,14 +17,67 @@ class CampaignDispatchRepository
         array $properties,
         array $payload,
     ): CampaignDispatch {
+        $documentId = $payload['document_id'] ?? '';
+        if (is_array($documentId)) {
+            try {
+                $documentId = json_encode($documentId, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            } catch (\Throwable) {
+                $documentId = implode('|', array_values($documentId));
+            }
+        } elseif ($documentId !== null && ! is_scalar($documentId)) {
+            $documentId = '';
+        }
+
+        $entityTypeIdRaw = $properties['bitrix_entity_type_id'] ?? null;
+        $entityIdRaw = $properties['bitrix_entity_id'] ?? null;
+
+        $entityTypeId = match (true) {
+            is_numeric($entityTypeIdRaw) => (int) $entityTypeIdRaw,
+            is_string($entityTypeIdRaw) && ctype_digit(trim($entityTypeIdRaw)) => (int) trim($entityTypeIdRaw),
+            default => 0,
+        };
+
+        $entityId = match (true) {
+            is_numeric($entityIdRaw) => (int) $entityIdRaw,
+            is_string($entityIdRaw) && ctype_digit(trim($entityIdRaw)) => (int) trim($entityIdRaw),
+            default => 0,
+        };
+
+        if (isset($payload['document_id']) && is_array($payload['document_id']) && count($payload['document_id']) >= 3) {
+            $docType = (string) ($payload['document_id'][1] ?? '');
+            $docIdRaw = $payload['document_id'][2] ?? null;
+
+            if ($entityTypeId <= 0) {
+                $entityTypeId = match (true) {
+                    str_contains($docType, 'Lead') => 1,
+                    str_contains($docType, 'Deal') => 2,
+                    str_contains($docType, 'Contact') => 3,
+                    str_contains($docType, 'Company') => 4,
+                    default => (int) ($payload['entity_type_id'] ?? 1),
+                };
+            }
+
+            if ($entityId <= 0 && is_numeric($docIdRaw)) {
+                $entityId = (int) $docIdRaw;
+            }
+        }
+
+        if ($entityTypeId <= 0) {
+            $entityTypeId = (int) ($payload['entity_type_id'] ?? 1);
+        }
+
+        if ($entityId <= 0 && isset($payload['document_id']) && is_array($payload['document_id']) && isset($payload['document_id'][2]) && is_numeric($payload['document_id'][2])) {
+            $entityId = (int) $payload['document_id'][2];
+        }
+
         return CampaignDispatch::query()->create([
             'portal_id' => $portal->id,
             'sipcaller_account_id' => $account->id,
-            'bitrix_entity_type_id' => (int) $properties['bitrix_entity_type_id'],
-            'bitrix_entity_id' => (int) $properties['bitrix_entity_id'],
-            'bitrix_document_id' => (string) ($payload['document_id'] ?? ''),
-            'campaign_id' => (string) $properties['campaign_id'],
-            'phone_number' => (string) $properties['phone_number'],
+            'bitrix_entity_type_id' => $entityTypeId,
+            'bitrix_entity_id' => $entityId,
+            'bitrix_document_id' => (string) $documentId,
+            'campaign_id' => (string) ($properties['campaign_id'] ?? ''),
+            'phone_number' => (string) ($properties['phone_number'] ?? ''),
             'contact_name' => (string) ($properties['contact_name'] ?? ''),
             'status' => 'pending',
             'payload' => $payload,

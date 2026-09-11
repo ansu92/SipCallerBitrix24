@@ -12,6 +12,8 @@ class CampaignDispatch extends Model
 {
     use HasFactory;
 
+    protected $table = 'campaign_dispatches';
+
     protected $fillable = [
         'portal_id',
         'sipcaller_account_id',

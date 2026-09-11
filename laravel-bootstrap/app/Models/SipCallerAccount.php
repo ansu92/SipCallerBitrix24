@@ -12,6 +12,8 @@ class SipCallerAccount extends Model
 {
     use HasFactory;
 
+    protected $table = 'sipcaller_accounts';
+
     protected $fillable = [
         'portal_id',
         'account_id',

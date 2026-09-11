@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Services\Portal\PortalContextService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class EmbeddedAppController extends Controller
@@ -15,8 +16,24 @@ class EmbeddedAppController extends Controller
     ) {
     }
 
-    public function __invoke(Request $request): View
+    public function __invoke(Request $request): View|RedirectResponse
     {
+        $placement = (string) $request->input('PLACEMENT');
+        $robotPlacements = ['ROBOT_ACTIVITY', 'ROBOT', 'CRM_ROBOT_ACTIVITY', 'TASK_ROBOT_ACTIVITY', 'BIZPROC_ROBOT_ACTIVITY'];
+        $trimmed = strtoupper(trim($placement));
+        if (in_array($trimmed, $robotPlacements, true)) {
+            $targetQuery = array_filter([
+                'DOMAIN' => $request->input('DOMAIN') ?? $request->input('auth.domain'),
+                'MEMBER_ID' => $request->input('MEMBER_ID') ?? $request->input('auth.member_id'),
+                'LANG' => $request->input('LANG') ?? $request->input('LANGUAGE_ID'),
+                'PLACEMENT' => $placement !== '' ? $placement : 'ROBOT_ACTIVITY',
+                'PLACEMENT_OPTIONS' => $request->input('PLACEMENT_OPTIONS'),
+                'ngrok-skip-browser-warning' => '69420',
+            ], static fn ($v): bool => $v !== null && $v !== [] && $v !== '');
+
+            return redirect()->to(route('bitrix24.placement.robot').'?'.http_build_query($targetQuery), 302);
+        }
+
         $portal = $this->portalContextService->resolveFromRequest($request);
         $activeAccount = $portal?->sipCallerAccounts()->where('is_active', true)->first();
 

@@ -12,6 +12,8 @@ class WebhookReceipt extends Model
 {
     use HasFactory;
 
+    protected $table = 'webhook_receipts';
+
     protected $fillable = [
         'portal_id',
         'sipcaller_account_id',
