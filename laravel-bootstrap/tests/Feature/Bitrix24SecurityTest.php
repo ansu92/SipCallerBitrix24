@@ -128,6 +128,20 @@ class Bitrix24SecurityTest extends TestCase
         $this->assertSame('app-token-acme', Portal::query()->sole()->application_token);
     }
 
+    public function test_install_from_bitrix_goes_straight_to_the_dashboard_over_https(): void
+    {
+        config(['trustedproxy.proxies' => '*']);
+        $this->fakeBitrix();
+
+        $response = $this->withHeaders(['Accept' => 'text/html', 'X-Forwarded-Proto' => 'https', 'X-Forwarded-Host' => 'sipcaller.example.com'])
+            ->post('/api/bitrix24/install', $this->installPayload());
+
+        // Sin pantalla intermedia: redireccion directa al panel, en https (dentro del iframe de Bitrix24)
+        $response->assertRedirect();
+        $this->assertStringStartsWith('https://', (string) $response->headers->get('Location'));
+        $this->assertStringNotContainsString('nueva pesta', (string) $response->getContent());
+    }
+
     // --- S1: install --------------------------------------------------------------
 
     public function test_install_rejects_domains_that_are_not_bitrix24_portals(): void

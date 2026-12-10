@@ -13,8 +13,8 @@ use App\Services\Bitrix24\PortalInstallationConflict;
 use App\Services\Portal\EmbeddedPortalContext;
 use App\Support\Redactor;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -27,7 +27,7 @@ class AppLifecycleController extends Controller
         private readonly EmbeddedPortalContext $portalContext,
     ) {}
 
-    public function install(Request $request): JsonResponse|Response
+    public function install(Request $request): JsonResponse|RedirectResponse
     {
         $payload = $request->all();
         // Antes se registraba la petición completa, con AUTH_ID / REFRESH_ID en claro (auditoría S7).
@@ -115,10 +115,9 @@ class AppLifecycleController extends Controller
                 $dashboardUrl = route('dashboard').'?'.http_build_query($targetParams);
             }
 
-            return response()->view('bitrix24.install-bridge', [
-                'dashboardUrl' => $dashboardUrl,
-                'portal' => $portal,
-            ])->withHeaders([
+            // Directo al panel dentro del iframe de Bitrix24: la app solo se usa desde Bitrix24,
+            // sin pantalla intermedia ni opcion de abrirla en una pestana aparte.
+            return redirect()->away($dashboardUrl)->withHeaders([
                 'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
                 'Pragma' => 'no-cache',
             ]);
