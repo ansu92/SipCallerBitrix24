@@ -10,6 +10,7 @@ use App\Services\Integration\DispatchContactToCampaignService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use RuntimeException;
+use Throwable;
 
 class RobotExecutionController extends Controller
 {
@@ -26,8 +27,9 @@ class RobotExecutionController extends Controller
         validator($payload, [
             'properties.campaign_id' => ['required', 'string'],
             'properties.phone_number' => ['required', 'string'],
-            'properties.bitrix_entity_type_id' => ['required', 'integer'],
-            'properties.bitrix_entity_id' => ['required', 'integer'],
+            // El robot no declara estas propiedades: si no llegan, se deducen de document_id (auditoría B2).
+            'properties.bitrix_entity_type_id' => ['nullable', 'integer'],
+            'properties.bitrix_entity_id' => ['nullable', 'integer'],
         ])->validate();
 
         $portal = $this->installService->resolvePortalFromPayload($payload);
@@ -43,7 +45,17 @@ class RobotExecutionController extends Controller
         }
 
         $portal = $this->installService->syncRuntimeAuthorization($portal, (array) $request->input('auth', []));
-        $dispatch = $this->dispatchService->dispatch($portal, (array) $request->input('properties', []), (array) $payload);
+
+        try {
+            $dispatch = $this->dispatchService->dispatch($portal, (array) $request->input('properties', []), (array) $payload);
+        } catch (Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'status' => 'failed',
+                'error' => $e->getMessage(),
+            ], 502);
+        }
 
         return response()->json([
             'status' => 'sent',

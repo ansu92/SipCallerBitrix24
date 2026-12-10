@@ -43,8 +43,7 @@
 
             <form method="POST" action="{{ route('settings.sipcaller.update') }}" class="stack-md">
                 @csrf
-                <input type="hidden" name="member_id" value="{{ old('member_id', $portal?->member_id ?? $context['member_id'] ?? '') }}">
-                <input type="hidden" name="portal_domain" value="{{ old('portal_domain', $portal?->portal_domain ?? $context['portal_domain'] ?? '') }}">
+                <input type="hidden" name="bx_ctx" value="{{ $baseParams['bx_ctx'] ?? '' }}">
 
                 <div class="field">
                     <label for="account_id">{{ __('app.account_id') }}</label>
@@ -54,13 +53,16 @@
 
                 <div class="field">
                     <label for="api_key_token">{{ __('app.api_key_token') }}</label>
-                    <input id="api_key_token" name="api_key_token" type="password" value="{{ old('api_key_token', $account?->api_key_token) }}" autocomplete="new-password" required>
+                    {{-- La clave guardada nunca se reenvía al navegador (auditoría S3). Vacío = mantener la actual. --}}
+                    <input id="api_key_token" name="api_key_token" type="password" value="" autocomplete="new-password"
+                           @if ($account) placeholder="{{ __('app.secret_saved_placeholder') }}" @else required @endif>
                     <div class="muted">{{ __('app.settings_help_api_key') }}</div>
                 </div>
 
                 <div class="field">
                     <label for="webhook_secret">{{ __('app.webhook_secret') }}</label>
-                    <input id="webhook_secret" name="webhook_secret" type="text" value="{{ old('webhook_secret', $account?->webhook_secret) }}" autocomplete="off">
+                    <input id="webhook_secret" name="webhook_secret" type="password" value="" autocomplete="new-password"
+                           @if ($account?->webhook_secret) placeholder="{{ __('app.secret_saved_placeholder') }}" @endif>
                     <div class="muted">{{ __('app.settings_help_webhook_secret') }}</div>
                 </div>
 
@@ -72,19 +74,22 @@
                        href="{{ bxRoute('settings.sipcaller.edit', ['load_campaigns' => 1], $baseParams) }}">
                         📋 {{ __('app.load_campaigns') }}
                     </a>
-                    <form method="POST" action="{{ route('settings.sipcaller.refresh_robot') }}" style="display:inline;" onsubmit="return confirm('Se actualizará la lista de campañas del robot en Bitrix con las campañas SipCaller ACTUALES. Continuar?');">
-                        @csrf
-                        <input type="hidden" name="member_id" value="{{ old('member_id', $portal?->member_id ?? $context['member_id'] ?? '') }}">
-                        <input type="hidden" name="portal_domain" value="{{ old('portal_domain', $portal?->portal_domain ?? $context['portal_domain'] ?? '') }}">
-                        <button type="submit" class="btn btn-secondary">
-                            🔄 Refrescar robot (campañas SipCaller nuevas)
-                        </button>
-                    </form>
                     <a class="btn btn-ghost" href="{{ bxRoute('dashboard', [], $baseParams) }}">
                         🏠 {{ __('app.go_home_button') }}
                     </a>
                 </div>
             </form>
+
+            {{-- Formulario aparte: antes estaba anidado en el de guardar y su botón enviaba ese. --}}
+            <div style="margin-top:0.75rem;">
+                <form method="POST" action="{{ route('settings.sipcaller.refresh_robot') }}" style="display:inline;" onsubmit="return confirm('Se actualizará la lista de campañas del robot en Bitrix con las campañas SipCaller ACTUALES. Continuar?');">
+                    @csrf
+                    <input type="hidden" name="bx_ctx" value="{{ $baseParams['bx_ctx'] ?? '' }}">
+                    <button type="submit" class="btn btn-secondary">
+                        🔄 Refrescar robot (campañas SipCaller nuevas)
+                    </button>
+                </form>
+            </div>
         </div>
 
         <div class="col-4 stack-md">

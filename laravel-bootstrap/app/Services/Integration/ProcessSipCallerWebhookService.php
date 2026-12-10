@@ -11,6 +11,7 @@ use App\Repositories\CampaignDispatchRepository;
 use App\Services\Bitrix24\Bitrix24Client;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 
 class ProcessSipCallerWebhookService
 {
@@ -65,7 +66,23 @@ class ProcessSipCallerWebhookService
     {
         $fields = Arr::get($payload, 'crm_fields');
 
-        if (! is_array($fields) || $dispatch->portal === null) {
+        if (! is_array($fields) || $dispatch->portal === null || $dispatch->bitrix_entity_id <= 0) {
+            return;
+        }
+
+        // Solo los campos permitidos en config: el webhook ya no puede escribir cualquier campo del CRM.
+        $allowed = (array) config('sipcaller.webhook_crm_fields', []);
+        $rejected = array_diff(array_keys($fields), $allowed);
+        $fields = array_intersect_key($fields, array_flip($allowed));
+
+        if ($rejected !== []) {
+            Log::warning('SipCaller webhook: crm_fields no permitidos ignorados', [
+                'dispatch_id' => $dispatch->id,
+                'fields' => array_values($rejected),
+            ]);
+        }
+
+        if ($fields === []) {
             return;
         }
 

@@ -57,8 +57,8 @@ class CampaignDispatchRepository
                 };
             }
 
-            if ($entityId <= 0 && is_numeric($docIdRaw)) {
-                $entityId = (int) $docIdRaw;
+            if ($entityId <= 0) {
+                $entityId = $this->entityIdFromDocumentId($docIdRaw);
             }
         }
 
@@ -66,9 +66,6 @@ class CampaignDispatchRepository
             $entityTypeId = (int) ($payload['entity_type_id'] ?? 1);
         }
 
-        if ($entityId <= 0 && isset($payload['document_id']) && is_array($payload['document_id']) && isset($payload['document_id'][2]) && is_numeric($payload['document_id'][2])) {
-            $entityId = (int) $payload['document_id'][2];
-        }
 
         return CampaignDispatch::query()->create([
             'portal_id' => $portal->id,
@@ -84,11 +81,34 @@ class CampaignDispatchRepository
         ]);
     }
 
+    /**
+     * Bitrix24 envía el id del documento como "LEAD_42", "DEAL_7"... o solo el número.
+     */
+    private function entityIdFromDocumentId(mixed $raw): int
+    {
+        if (is_numeric($raw)) {
+            return (int) $raw;
+        }
+
+        return is_string($raw) && preg_match('/^[A-Z]+_(\d+)$/', trim($raw), $m) === 1 ? (int) $m[1] : 0;
+    }
+
     public function markSent(CampaignDispatch $dispatch, array $response): CampaignDispatch
     {
         $dispatch->forceFill([
             'status' => 'sent',
             'response_payload' => $response,
+            'processed_at' => Carbon::now(),
+        ])->save();
+
+        return $dispatch->refresh();
+    }
+
+    public function markFailed(CampaignDispatch $dispatch, string $error): CampaignDispatch
+    {
+        $dispatch->forceFill([
+            'status' => 'failed',
+            'response_payload' => ['error' => mb_substr($error, 0, 1000)],
             'processed_at' => Carbon::now(),
         ])->save();
 

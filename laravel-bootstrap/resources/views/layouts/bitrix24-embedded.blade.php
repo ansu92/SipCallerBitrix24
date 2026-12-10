@@ -5,14 +5,6 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>{{ __('app.app_name') }} · {{ config('app.name') }}</title>
         @include('partials.bitrix_context_qs')
-        @php
-            if (! function_exists('bxRoute')) {
-                function bxRoute(string $name, array $extra = [], array $base = []): string
-                {
-                    return route($name, array_replace($base, $extra));
-                }
-            }
-        @endphp
         @if (file_exists(public_path('build/manifest.json')) || file_exists(public_path('hot')))
             @vite(['resources/css/app.css', 'resources/js/app.js'])
         @endif

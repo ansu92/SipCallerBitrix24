@@ -39,12 +39,19 @@ class DispatchContactToCampaignService
             'varValues' => $varValues,
         ]];
 
-        $response = $this->sipCallerClient->addNumbersToCampaign(
-            $account,
-            $campaignId,
-            $numbersPayload,
-            $varNames,
-        );
+        try {
+            $response = $this->sipCallerClient->addNumbersToCampaign(
+                $account,
+                $campaignId,
+                $numbersPayload,
+                $varNames,
+            );
+        } catch (Throwable $e) {
+            // Antes el registro se quedaba en "pending" para siempre (auditoría B3).
+            $this->dispatchRepository->markFailed($dispatch, $e->getMessage());
+
+            throw $e;
+        }
 
         return $this->dispatchRepository->markSent($dispatch, $response);
     }

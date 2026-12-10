@@ -31,6 +31,7 @@
             'member_id' => is_string($memberId) && $memberId !== '' ? $memberId : null,
             'LANG' => is_string($lang) && $lang !== '' ? $lang : null,
             'PLACEMENT' => is_string($placement) && $placement !== '' ? $placement : null,
+            \App\Services\Portal\EmbeddedPortalContext::PARAM => request()->attributes->get(\App\Services\Portal\EmbeddedPortalContext::REQUEST_TOKEN),
         ])->filter()->all();
     }
 @endphp

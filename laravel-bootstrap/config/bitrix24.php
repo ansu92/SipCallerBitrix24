@@ -19,5 +19,8 @@ return [
     'portal_domain_pattern' => env('BITRIX24_PORTAL_DOMAIN_PATTERN', '/^[a-z0-9-]+(\.[a-z0-9-]+)*\.bitrix24\.([a-z]{2,3}|com\.[a-z]{2})$/'),
 
     // Verificar el access_token contra el portal (app.info) antes de guardar una instalación.
+    // Minutos de validez del contexto firmado (bx_ctx) de la UI embebida.
+    'embedded_context_ttl_minutes' => (int) env('BITRIX24_EMBEDDED_CONTEXT_TTL', 480),
+
     'verify_install_token' => filter_var(env('BITRIX24_VERIFY_INSTALL_TOKEN', true), FILTER_VALIDATE_BOOL),
 ];

@@ -5,64 +5,27 @@ declare(strict_types=1);
 namespace App\Services\Portal;
 
 use App\Models\Portal;
-use App\Repositories\PortalRepository;
 use Illuminate\Http\Request;
 
 class PortalContextService
 {
-    public function __construct(
-        private readonly PortalRepository $portalRepository,
-    ) {
-    }
-
+    /**
+     * Portal verificado por el middleware AuthenticateBitrixPortal.
+     *
+     * Antes se buscaba por member_id / portal_domain de la query y, si no había ninguno,
+     * se devolvía el primer portal de la base de datos (auditoría S3).
+     */
     public function resolveFromRequest(Request $request): ?Portal
     {
-        $memberId = $request->input('member_id')
-            ?? $request->input('MEMBER_ID')
-            ?? $request->input('auth.member_id');
-        $domain = $request->input('portal_domain')
-            ?? $request->input('DOMAIN')
-            ?? $request->input('auth.domain');
+        $portal = $request->attributes->get(EmbeddedPortalContext::REQUEST_PORTAL);
 
-        $portal = $this->portalRepository->findByMemberIdOrDomain(
-            is_string($memberId) && $memberId !== '' ? $memberId : null,
-            is_string($domain) && $domain !== '' ? $domain : null,
-        );
-
-        if ($portal !== null) {
-            return $portal;
-        }
-
-        return $this->resolveSinglePortalFallback();
+        return $portal instanceof Portal ? $portal : null;
     }
 
-    private function resolveSinglePortalFallback(): ?Portal
+    public function contextToken(Request $request): ?string
     {
-        try {
-            $total = (int) Portal::query()->count();
-        } catch (\Throwable) {
-            return null;
-        }
+        $token = $request->attributes->get(EmbeddedPortalContext::REQUEST_TOKEN);
 
-        if ($total === 0) {
-            return null;
-        }
-
-        if ($total === 1) {
-            return Portal::query()->first();
-        }
-
-        $prod = Portal::query()
-            ->whereNotNull('application_token')
-            ->orderBy('id')
-            ->first();
-
-        if ($prod !== null) {
-            return $prod;
-        }
-
-        return Portal::query()
-            ->orderBy('id')
-            ->first();
+        return is_string($token) && $token !== '' ? $token : null;
     }
 }

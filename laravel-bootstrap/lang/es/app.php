@@ -103,4 +103,8 @@ return [
     'entity_type_contact' => 'Contacto (:id)',
     'entity_type_company' => 'Empresa (:id)',
     'entity_type_generic' => 'Entidad :type_id - id :id',
+    'secret_saved_placeholder' => 'Guardado. Déjalo vacío para mantener el actual.',
+    'api_key_required_for_new_account' => 'Introduce el API key: la cuenta es nueva o distinta de la guardada.',
+    'bitrix_context_title' => 'Abre la aplicación desde Bitrix24',
+    'bitrix_context_body' => 'Esta página solo funciona dentro de tu portal de Bitrix24. Ábrela desde el menú de aplicaciones del portal. Si ya estabas dentro, la sesión ha caducado: vuelve a abrir la aplicación.',
 ];

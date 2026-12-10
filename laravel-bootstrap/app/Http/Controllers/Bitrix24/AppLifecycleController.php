@@ -9,6 +9,7 @@ use App\Services\Bitrix24\Bitrix24Client;
 use App\Services\Bitrix24\Bitrix24InstallService;
 use App\Services\Bitrix24\Bitrix24RobotService;
 use App\Services\Bitrix24\PortalInstallationConflict;
+use App\Services\Portal\EmbeddedPortalContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -21,6 +22,7 @@ class AppLifecycleController extends Controller
         private readonly Bitrix24InstallService $installService,
         private readonly Bitrix24RobotService $robotService,
         private readonly Bitrix24Client $bitrix24Client,
+        private readonly EmbeddedPortalContext $portalContext,
     ) {
     }
 
@@ -116,6 +118,8 @@ class AppLifecycleController extends Controller
             $rawPlacement = (string) ($request->input('PLACEMENT') ?? 'DEFAULT');
             $robotPlacements = ['ROBOT_ACTIVITY', 'ROBOT', 'CRM_ROBOT_ACTIVITY', 'TASK_ROBOT_ACTIVITY', 'BIZPROC_ROBOT_ACTIVITY'];
             $targetParams = [
+                // Contexto firmado: la UI embebida ya no confía en member_id / portal_domain.
+                EmbeddedPortalContext::PARAM => $this->portalContext->issue($portal),
                 'portal_domain' => $portal->portal_domain,
                 'member_id' => $portal->member_id,
                 'DOMAIN' => $portal->portal_domain,
@@ -125,7 +129,6 @@ class AppLifecycleController extends Controller
             ];
 
             if (in_array(strtoupper(trim($rawPlacement)), $robotPlacements, true)) {
-                $targetParams['ngrok-skip-browser-warning'] = '69420';
                 if ($request->filled('PLACEMENT_OPTIONS')) {
                     $targetParams['PLACEMENT_OPTIONS'] = $request->input('PLACEMENT_OPTIONS');
                 }

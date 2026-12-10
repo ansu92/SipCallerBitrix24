@@ -28,7 +28,7 @@ class EmbeddedAppController extends Controller
                 'LANG' => $request->input('LANG') ?? $request->input('LANGUAGE_ID'),
                 'PLACEMENT' => $placement !== '' ? $placement : 'ROBOT_ACTIVITY',
                 'PLACEMENT_OPTIONS' => $request->input('PLACEMENT_OPTIONS'),
-                'ngrok-skip-browser-warning' => '69420',
+                'bx_ctx' => $this->portalContextService->contextToken($request),
             ], static fn ($v): bool => $v !== null && $v !== [] && $v !== '');
 
             return redirect()->to(route('bitrix24.placement.robot').'?'.http_build_query($targetQuery), 302);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
+use App\Services\Portal\EmbeddedPortalContext;
 use App\Services\Portal\PortalContextService;
 use App\Services\SipCaller\SipCallerSettingsService;
 use Illuminate\Contracts\View\View;
@@ -45,28 +46,14 @@ class SipCallerSettingsController extends Controller
             'campaignOptions' => $campaignOptions,
             'connectionError' => $connectionError,
             'context' => [
-                'member_id' => $request->input('member_id')
-                    ?? $request->input('MEMBER_ID')
-                    ?? $request->input('auth.member_id'),
-                'portal_domain' => $request->input('portal_domain')
-                    ?? $request->input('DOMAIN')
-                    ?? $request->input('auth.domain'),
+                'member_id' => $portal?->member_id,
+                'portal_domain' => $portal?->portal_domain,
             ],
         ]);
     }
 
     public function update(Request $request): RedirectResponse
     {
-        $data = $request->validate([
-            'member_id' => ['nullable', 'string'],
-            'portal_domain' => ['nullable', 'string'],
-            'account_id' => ['required', 'string'],
-            'api_key_token' => ['required', 'string'],
-            'webhook_secret' => ['nullable', 'string'],
-        ]);
-
-        $data['default_campaign_id'] = null;
-
         $portal = $this->portalContextService->resolveFromRequest($request);
 
         if ($portal === null) {
@@ -75,21 +62,53 @@ class SipCallerSettingsController extends Controller
                 ->withErrors(['portal' => __('app.portal_not_installed')]);
         }
 
+        $current = $portal->sipCallerAccounts()->where('is_active', true)->first();
+
+        $data = $request->validate([
+            'account_id' => ['required', 'string'],
+            // Vacío = mantener la clave guardada (la vista ya no la reenvía al navegador).
+            'api_key_token' => [$current === null ? 'required' : 'nullable', 'string'],
+            'webhook_secret' => ['nullable', 'string'],
+        ]);
+
+        $sameAccount = $current !== null && $current->account_id === $data['account_id'];
+
+        if (($data['api_key_token'] ?? '') === '') {
+            if (! $sameAccount) {
+                return back()
+                    ->withInput($request->except(['api_key_token', 'webhook_secret']))
+                    ->withErrors(['api_key_token' => __('app.api_key_required_for_new_account')]);
+            }
+            $data['api_key_token'] = $current->api_key_token;
+        }
+
+        if (($data['webhook_secret'] ?? '') === '') {
+            $data['webhook_secret'] = $sameAccount ? (string) ($current->webhook_secret ?? '') : '';
+        }
+
         try {
             $campaignsResponse = $this->settingsService->verifyCredentials($data);
         } catch (Throwable $exception) {
             return back()
-                ->withInput()
+                ->withInput($request->except(['api_key_token', 'webhook_secret']))
                 ->withErrors(['sipcaller' => __('app.sipcaller_validation_failed', ['message' => $exception->getMessage()])]);
         }
 
         $account = $this->settingsService->upsert($portal, $data, $campaignsResponse);
 
-        return redirect()->route('settings.sipcaller.edit', [
-            'portal_domain' => $portal->portal_domain,
-            'member_id' => $portal->member_id,
-            'load_campaigns' => 1,
-        ])->with('status', __('app.sipcaller_settings_saved', ['account' => $account->account_id]));
+        return redirect()->route('settings.sipcaller.edit', $this->contextParams($request, ['load_campaigns' => 1]))
+            ->with('status', __('app.sipcaller_settings_saved', ['account' => $account->account_id]));
+    }
+
+    /**
+     * Parámetros para redirigir dentro de la UI embebida sin perder el contexto verificado.
+     */
+    private function contextParams(Request $request, array $extra = []): array
+    {
+        return array_filter(array_merge([
+            EmbeddedPortalContext::PARAM => $this->portalContextService->contextToken($request),
+            'LANG' => $request->input('LANG'),
+        ], $extra), static fn ($v) => $v !== null && $v !== '');
     }
 
     public function refreshRobot(Request $request): RedirectResponse
@@ -120,11 +139,7 @@ class SipCallerSettingsController extends Controller
 
             $robot = $robotService->registerRobot($portal);
 
-            return redirect()->route('settings.sipcaller.edit', [
-                'portal_domain' => $portal->portal_domain,
-                'member_id' => $portal->member_id,
-                'load_campaigns' => 1,
-            ])->with('status', 'Robot refrescado OK. Nueva lista de campañas SipCaller cargada en Bitrix. Ctrl+Shift+R en automatizaciones.');
+            return redirect()->route('settings.sipcaller.edit', $this->contextParams($request, ['load_campaigns' => 1]))->with('status', 'Robot refrescado OK. Nueva lista de campañas SipCaller cargada en Bitrix. Ctrl+Shift+R en automatizaciones.');
         } catch (\Throwable $exception) {
             return back()
                 ->withErrors(['sipcaller' => 'Error refrescando robot en Bitrix: ' . $exception->getMessage()

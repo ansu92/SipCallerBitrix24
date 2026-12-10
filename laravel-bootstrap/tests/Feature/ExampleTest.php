@@ -1,19 +1,20 @@
 <?php
 
-declare(strict_types=1);
-
 namespace Tests\Feature;
 
 use Tests\TestCase;
 
 class ExampleTest extends TestCase
 {
-    public function test_the_dashboard_route_returns_a_successful_response(): void
+    public function test_the_dashboard_requires_opening_the_app_from_bitrix24(): void
     {
-        $response = $this->get('/');
+        $this->get('/')
+            ->assertForbidden()
+            ->assertSee(__('app.bitrix_context_title'));
+    }
 
-        $response
-            ->assertOk()
-            ->assertSee('SipCaller + Bitrix24');
+    public function test_the_health_check_is_public(): void
+    {
+        $this->get('/up')->assertOk();
     }
 }

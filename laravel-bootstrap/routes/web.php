@@ -5,20 +5,15 @@ declare(strict_types=1);
 use App\Http\Controllers\Bitrix24\RobotPlacementController;
 use App\Http\Controllers\EmbeddedAppController;
 use App\Http\Controllers\EmbeddedStatusController;
-use Illuminate\Http\Request;
+use App\Http\Controllers\Settings\SipCallerSettingsController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('resolve.bitrix.locale')->group(function (): void {
+// Toda la UI embebida exige un portal verificado (AUTH_ID de Bitrix24 o bx_ctx firmado).
+Route::middleware(['resolve.bitrix.locale', 'bitrix.portal'])->group(function (): void {
     Route::get('/', EmbeddedAppController::class)->name('dashboard');
     Route::get('/app/status', EmbeddedStatusController::class)->name('app.status');
     Route::get('/bitrix24/placement/robot', RobotPlacementController::class)->name('bitrix24.placement.robot');
-    Route::get('/settings/sipcaller', function (Request $request) {
-        return app(\App\Http\Controllers\Settings\SipCallerSettingsController::class)->edit($request);
-    })->name('settings.sipcaller.edit');
-    Route::post('/settings/sipcaller', function (Request $request) {
-        return app(\App\Http\Controllers\Settings\SipCallerSettingsController::class)->update($request);
-    })->name('settings.sipcaller.update');
-    Route::post('/settings/sipcaller/refresh-robot', function (Request $request) {
-        return app(\App\Http\Controllers\Settings\SipCallerSettingsController::class)->refreshRobot($request);
-    })->name('settings.sipcaller.refresh_robot');
+    Route::get('/settings/sipcaller', [SipCallerSettingsController::class, 'edit'])->name('settings.sipcaller.edit');
+    Route::post('/settings/sipcaller', [SipCallerSettingsController::class, 'update'])->name('settings.sipcaller.update');
+    Route::post('/settings/sipcaller/refresh-robot', [SipCallerSettingsController::class, 'refreshRobot'])->name('settings.sipcaller.refresh_robot');
 });
