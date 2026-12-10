@@ -18,8 +18,7 @@ class RobotExecutionController extends Controller
     public function __construct(
         private readonly Bitrix24InstallService $installService,
         private readonly DispatchContactToCampaignService $dispatchService,
-    ) {
-    }
+    ) {}
 
     public function handle(Request $request): JsonResponse
     {

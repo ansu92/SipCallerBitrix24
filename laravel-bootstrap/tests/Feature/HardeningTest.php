@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Models\CampaignDispatch;
 use App\Models\Portal;
 use App\Models\WebhookReceipt;
+use App\Providers\AppServiceProvider;
 use App\Services\Portal\EmbeddedPortalContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -187,6 +188,6 @@ class HardeningTest extends TestCase
     private function refreshApplicationRateLimits(): void
     {
         // Los limitadores leen la config al registrarse: se vuelven a registrar con el valor del test.
-        (new \App\Providers\AppServiceProvider($this->app))->boot();
+        (new AppServiceProvider($this->app))->boot();
     }
 }

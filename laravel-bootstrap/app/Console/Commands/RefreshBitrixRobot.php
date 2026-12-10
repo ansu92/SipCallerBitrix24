@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Models\Portal;
 use App\Services\Bitrix24\Bitrix24RobotService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Collection;
 use Throwable;
 
 /**
@@ -44,7 +45,7 @@ class RefreshBitrixRobot extends Command
     }
 
     /**
-     * @return \Illuminate\Support\Collection<int, Portal>
+     * @return Collection<int, Portal>
      */
     private function portals()
     {

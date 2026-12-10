@@ -19,15 +19,14 @@ class ProcessSipCallerWebhookService
     public function __construct(
         private readonly CampaignDispatchRepository $dispatchRepository,
         private readonly Bitrix24Client $bitrix24Client,
-    ) {
-    }
+    ) {}
 
     public function process(array $payload, ?string $signature, ?SipCallerAccount $account = null): WebhookReceipt
     {
         $dispatch = $this->resolveDispatch($payload, $account);
         $receipt = WebhookReceipt::query()->create([
-            'portal_id' => $account?->portal_id ?? $dispatch?->portal_id,
-            'sipcaller_account_id' => $account?->id ?? $dispatch?->sipcaller_account_id,
+            'portal_id' => $account->portal_id ?? $dispatch->portal_id ?? null,
+            'sipcaller_account_id' => $account->id ?? $dispatch->sipcaller_account_id ?? null,
             'source' => 'sipcaller',
             'external_event_id' => (string) (Arr::get($payload, 'eventId') ?? Arr::get($payload, 'id') ?? ''),
             // Con firma "en claro" la cabecera ES el secreto: se guarda solo una huella.

@@ -15,8 +15,8 @@ use App\Support\Redactor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class AppLifecycleController extends Controller
 {
@@ -25,8 +25,7 @@ class AppLifecycleController extends Controller
         private readonly Bitrix24RobotService $robotService,
         private readonly Bitrix24Client $bitrix24Client,
         private readonly EmbeddedPortalContext $portalContext,
-    ) {
-    }
+    ) {}
 
     public function install(Request $request): JsonResponse|Response
     {
@@ -38,7 +37,7 @@ class AppLifecycleController extends Controller
         ]);
         try {
             $this->validateLifecyclePayload($payload);
-        } catch (\Illuminate\Validation\ValidationException $e) {
+        } catch (ValidationException $e) {
             $normalized = $this->installService->normalizePayload($payload);
             logger()->channel('daily')->error('BITRIX INSTALL VALIDATION FAILED', [
                 'errors' => $e->errors(),

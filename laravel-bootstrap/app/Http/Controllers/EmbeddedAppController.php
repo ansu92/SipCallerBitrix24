@@ -14,8 +14,7 @@ class EmbeddedAppController extends Controller
 {
     public function __construct(
         private readonly PortalContextService $portalContextService,
-    ) {
-    }
+    ) {}
 
     public function __invoke(Request $request): View|RedirectResponse
     {
@@ -53,8 +52,8 @@ class EmbeddedAppController extends Controller
                 'sipCallerWebhook' => route('webhooks.sipcaller'),
                 'robotPlacement' => route('bitrix24.placement.robot'),
                 'settings' => route('settings.sipcaller.edit', [
-                    'portal_domain' => $portal?->portal_domain ?? $request->input('DOMAIN') ?? $request->input('auth.domain'),
-                    'member_id' => $portal?->member_id ?? $request->input('MEMBER_ID') ?? $request->input('auth.member_id'),
+                    'portal_domain' => $portal->portal_domain ?? $request->input('DOMAIN') ?? $request->input('auth.domain'),
+                    'member_id' => $portal->member_id ?? $request->input('MEMBER_ID') ?? $request->input('auth.member_id'),
                 ]),
             ],
         ]);

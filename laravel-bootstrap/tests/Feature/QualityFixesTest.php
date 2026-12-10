@@ -7,6 +7,8 @@ namespace Tests\Feature;
 use App\Jobs\SendDispatchToSipCaller;
 use App\Models\CampaignDispatch;
 use App\Models\Portal;
+use App\Services\Bitrix24\Bitrix24Client;
+use App\Services\Bitrix24\Bitrix24RobotService;
 use App\Services\Portal\EmbeddedPortalContext;
 use App\Support\PhoneNumber;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -90,7 +92,7 @@ class QualityFixesTest extends TestCase
     {
         $this->fakeApis();
 
-        app(\App\Services\Bitrix24\Bitrix24RobotService::class)->reRegister($this->portal);
+        app(Bitrix24RobotService::class)->reRegister($this->portal);
 
         $campaignRequests = Http::recorded(fn (HttpRequest $r) => str_contains($r->url(), '/campaigns?'));
         $this->assertCount(1, $campaignRequests);
@@ -206,7 +208,7 @@ class QualityFixesTest extends TestCase
                 ->push(['result' => ['ID' => 1]]),
         ]);
 
-        $result = app(\App\Services\Bitrix24\Bitrix24Client::class)->call($this->portal, 'profile');
+        $result = app(Bitrix24Client::class)->call($this->portal, 'profile');
 
         $this->assertSame(['ID' => 1], $result['result']);
         $this->assertSame('fresh', $this->portal->fresh()->access_token);

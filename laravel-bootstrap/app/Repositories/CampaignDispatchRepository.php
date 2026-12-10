@@ -9,8 +9,8 @@ use App\Models\Portal;
 use App\Models\SipCallerAccount;
 use App\Services\Bitrix24\CrmEntityType;
 use App\Support\Redactor;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 
 class CampaignDispatchRepository
 {
@@ -27,7 +27,7 @@ class CampaignDispatchRepository
             } catch (\Throwable) {
                 $documentId = implode('|', array_values($documentId));
             }
-        } elseif ($documentId !== null && ! is_scalar($documentId)) {
+        } elseif (! is_scalar($documentId)) {
             $documentId = '';
         }
 
@@ -36,7 +36,7 @@ class CampaignDispatchRepository
         $document = is_array($payload['document_id'] ?? null) ? array_values($payload['document_id']) : [];
 
         if ($entityTypeId === 0 && isset($document[1])) {
-            $entityTypeId = CrmEntityType::fromDocumentType((string) $document[1])?->value ?? 0;
+            $entityTypeId = CrmEntityType::fromDocumentType((string) $document[1])->value ?? 0;
         }
 
         if ($entityId === 0 && isset($document[2])) {

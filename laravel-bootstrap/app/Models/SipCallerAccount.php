@@ -8,6 +8,15 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @property int $id
+ * @property int $portal_id
+ * @property string $account_id
+ * @property string|null $api_key_token
+ * @property string|null $webhook_secret
+ * @property bool $is_active
+ * @property array<string, mixed>|null $metadata
+ */
 class SipCallerAccount extends Model
 {
     use HasFactory;
@@ -39,6 +48,7 @@ class SipCallerAccount extends Model
         ];
     }
 
+    /** @return BelongsTo<Portal, $this> */
     public function portal(): BelongsTo
     {
         return $this->belongsTo(Portal::class);

@@ -15,8 +15,7 @@ class Bitrix24InstallService
 {
     public function __construct(
         private readonly PortalRepository $portalRepository,
-    ) {
-    }
+    ) {}
 
     public function storeInstallation(array $payload): Portal
     {

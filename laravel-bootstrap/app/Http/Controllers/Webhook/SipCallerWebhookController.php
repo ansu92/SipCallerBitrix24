@@ -16,8 +16,7 @@ class SipCallerWebhookController extends Controller
 {
     public function __construct(
         private readonly ProcessSipCallerWebhookService $webhookService,
-    ) {
-    }
+    ) {}
 
     public function handle(Request $request): JsonResponse
     {

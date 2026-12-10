@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Services\Bitrix24;
 
 use App\Models\Portal;
+use App\Support\Redactor;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -95,7 +97,7 @@ class Bitrix24Client
 
     private function ensureFreshToken(Portal $portal): void
     {
-        if (! ($portal->expires_at instanceof \Illuminate\Support\Carbon)) {
+        if (! ($portal->expires_at instanceof Carbon)) {
             return;
         }
 
@@ -136,7 +138,7 @@ class Bitrix24Client
             $data = $response->json();
 
             if (! is_array($data) || empty($data['access_token'])) {
-                Log::warning('Bitrix24Client: refresh token no devolvió access_token', ['response' => is_array($data) ? \App\Support\Redactor::array($data) : $data]);
+                Log::warning('Bitrix24Client: refresh token no devolvió access_token', ['response' => is_array($data) ? Redactor::array($data) : $data]);
 
                 return;
             }

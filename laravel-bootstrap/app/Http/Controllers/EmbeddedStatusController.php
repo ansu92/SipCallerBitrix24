@@ -12,8 +12,7 @@ class EmbeddedStatusController extends Controller
 {
     public function __construct(
         private readonly PortalContextService $portalContextService,
-    ) {
-    }
+    ) {}
 
     public function __invoke(Request $request): View
     {
