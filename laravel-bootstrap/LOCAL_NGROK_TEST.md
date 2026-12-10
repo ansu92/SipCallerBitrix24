@@ -21,7 +21,7 @@ Usamos ngrok para exponer `127.0.0.1:8000` de forma pública y así simular el h
 Copia la plantilla:
 ```bash
 cd laravel-bootstrap
-cp .env.ngrok .env
+cp .env.ngrok.example .env
 ```
 
 Abre `.env` y rellena **al menos** estas líneas:

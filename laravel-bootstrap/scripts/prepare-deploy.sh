@@ -33,8 +33,8 @@ rsync -a \
   "${PROJECT_DIR}/" "${TMP_DIR}/"
 
 echo "==> Incluyendo plantillas y guía de despliegue"
-if [ -f "${PROJECT_DIR}/.env.production" ]; then
-  cp "${PROJECT_DIR}/.env.production" "${TMP_DIR}/.env.production"
+if [ -f "${PROJECT_DIR}/.env.production.example" ]; then
+  cp "${PROJECT_DIR}/.env.production.example" "${TMP_DIR}/.env.production.example"
 fi
 
 if [ -f "${PROJECT_DIR}/DEPLOY_CPANEL.md" ]; then
@@ -51,10 +51,10 @@ echo "     Tamaño: ${SIZE}"
 
 echo ""
 echo "==> Siguientes pasos:"
-echo "1. Subir el zip a /home/agwtbvcy/ en cPanel"
-echo "2. Descomprimirlo dentro de /home/agwtbvcy/laravel-bootstrap"
+echo "1. Subir el zip a /home/USUARIO_CPANEL/ en cPanel"
+echo "2. Descomprimirlo dentro de /home/USUARIO_CPANEL/laravel-bootstrap"
 echo "3. Mover contenido de laravel-bootstrap/public hacia tu public_html (o raíz de subdominio)"
-echo "4. Crear laravel-bootstrap/.env copiando .env.production y rellenando APP_KEY, APP_URL y credenciales BD"
+echo "4. Crear laravel-bootstrap/.env copiando .env.production.example y rellenando APP_KEY, APP_URL y credenciales BD"
 echo "5. Ajustar rutas en public_html/index.php según si usas dominio principal o subdominio"
 echo "6. Dar permisos de escritura a storage/ y bootstrap/cache"
 echo "7. Ejecutar migraciones desde la Terminal de cPanel: cd ~/laravel-bootstrap && php artisan migrate --force"

@@ -9,7 +9,6 @@ use App\Models\Portal;
 use App\Models\SipCallerAccount;
 use App\Repositories\CampaignDispatchRepository;
 use App\Services\SipCaller\SipCallerClient;
-use App\Services\SipCaller\SipCallerSettingsService;
 use RuntimeException;
 use Throwable;
 
@@ -18,36 +17,50 @@ class DispatchContactToCampaignService
     public function __construct(
         private readonly CampaignDispatchRepository $dispatchRepository,
         private readonly SipCallerClient $sipCallerClient,
-        private readonly SipCallerSettingsService $sipCallerSettingsService,
-    ) {
-    }
+    ) {}
 
-    public function dispatch(Portal $portal, array $properties, array $payload): CampaignDispatch
+    /**
+     * Crea el registro del envío en estado "pending" sin llamar a SipCaller.
+     */
+    public function createPending(Portal $portal, array $properties, array $payload): CampaignDispatch
     {
-        $account = $portal->sipCallerAccounts()->where('is_active', true)->first();
+        $account = $portal->activeSipCallerAccount;
 
         if (! $account instanceof SipCallerAccount) {
             throw new RuntimeException('No active SipCaller account configured for this portal.');
         }
 
-        $campaignId = (string) ($properties['campaign_id'] ?? '');
-        $dispatch = $this->dispatchRepository->createPending($portal, $account, $properties, $payload);
-        [$varNames, $varValues] = $this->resolveCampaignVariablesOrder($portal, $account, $campaignId, $properties);
+        return $this->dispatchRepository->createPending($portal, $account, $properties, $payload);
+    }
 
-        $numbersPayload = [[
-            'number' => (string) ($properties['phone_number'] ?? ''),
-            'varValues' => $varValues,
-        ]];
+    /**
+     * Añade el número a la campaña. Si SipCaller falla, el envío queda en "failed"
+     * (antes se quedaba en "pending" para siempre, auditoría B3) y se relanza la excepción.
+     */
+    public function send(CampaignDispatch $dispatch): CampaignDispatch
+    {
+        $account = $dispatch->sipCallerAccount;
+
+        if (! $account instanceof SipCallerAccount) {
+            return $this->dispatchRepository->markFailed($dispatch, 'SipCaller account no longer exists.');
+        }
+
+        $properties = (array) data_get($dispatch->payload, 'properties', []);
+
+        $rawValues = trim((string) ($properties['campaign_var_values_ordered'] ?? ''));
 
         try {
+            // Sin valores en el robot no se envían variables (mismo comportamiento que antes).
+            $varNames = $rawValues === '' ? [] : $this->campaignVarNames($account, (string) $dispatch->campaign_id);
+            $varValues = $this->orderedValues($varNames, $rawValues);
+
             $response = $this->sipCallerClient->addNumbersToCampaign(
                 $account,
-                $campaignId,
-                $numbersPayload,
+                (string) $dispatch->campaign_id,
+                [['number' => (string) $dispatch->phone_number, 'varValues' => $varValues]],
                 $varNames,
             );
         } catch (Throwable $e) {
-            // Antes el registro se quedaba en "pending" para siempre (auditoría B3).
             $this->dispatchRepository->markFailed($dispatch, $e->getMessage());
 
             throw $e;
@@ -57,120 +70,39 @@ class DispatchContactToCampaignService
     }
 
     /**
-     * @return array{0: array<int, string>, 1: array<int, string>}
-     */
-    private function resolveCampaignVariablesOrder(Portal $portal, SipCallerAccount $account, string $campaignId, array $properties): array
-    {
-        $legacyVariables = $this->extractVariables((string) ($properties['additional_variables_json'] ?? ''));
-        if (! is_array($legacyVariables)) {
-            $legacyVariables = [];
-        }
-
-        $selectedVarNames = $this->fetchVarNamesForCampaign($portal, $account, $campaignId);
-        $orderedValuesRaw = (string) ($properties['campaign_var_values_ordered'] ?? '');
-
-        if ($orderedValuesRaw === '' && $legacyVariables === []) {
-            return [[], []];
-        }
-
-        if ($orderedValuesRaw !== '' && $selectedVarNames !== []) {
-            $values = array_map(
-                static fn ($v): string => trim((string) $v),
-                explode(',', $orderedValuesRaw),
-            );
-            $valuesCount = count($values);
-            $namesCount = count($selectedVarNames);
-
-            if ($valuesCount < $namesCount) {
-                $values = array_merge($values, array_fill(0, $namesCount - $valuesCount, ''));
-            } elseif ($valuesCount > $namesCount) {
-                $values = array_slice($values, 0, $namesCount);
-            }
-
-            $orderedPairs = [];
-            foreach ($selectedVarNames as $idx => $name) {
-                $val = isset($values[$idx]) ? trim((string) $values[$idx]) : '';
-                if ($val === '' && ! empty($properties['contact_name']) && $name === 'Name') {
-                    $val = (string) $properties['contact_name'];
-                }
-
-                $orderedPairs[(string) $name] = $val;
-            }
-
-            if ($legacyVariables !== []) {
-                foreach ($legacyVariables as $k => $v) {
-                    if (! array_key_exists((string) $k, $orderedPairs)) {
-                        $orderedPairs[(string) $k] = (string) $v;
-                    }
-                }
-            }
-
-            return [
-                array_values(array_keys($orderedPairs)),
-                array_values(array_map('strval', $orderedPairs)),
-            ];
-        }
-
-        return [
-            array_values(array_keys($legacyVariables)),
-            array_values(array_map('strval', $legacyVariables)),
-        ];
-    }
-
-    /**
+     * Nombres de variables de la campaña en el orden que espera SipCaller.
+     *
      * @return array<int, string>
      */
-    private function fetchVarNamesForCampaign(Portal $portal, SipCallerAccount $account, string $campaignId): array
+    private function campaignVarNames(SipCallerAccount $account, string $campaignId): array
     {
         if ($campaignId === '') {
             return [];
         }
 
-        try {
-            $response = $this->sipCallerClient->listCampaigns($account);
-            $items = $this->sipCallerSettingsService->extractCampaignOptions($response);
-
-            foreach ($items as $item) {
-                $id = (string) ($item['id'] ?? '');
-                if ($id !== $campaignId) {
-                    continue;
-                }
-
-                $varNames = $item['var_names'] ?? [];
-                if (! is_array($varNames) || $varNames === []) {
-                    return [];
-                }
-
-                return array_values(array_filter(array_map(
-                    static fn ($v): string => trim((string) $v),
-                    $varNames,
-                )));
+        foreach ($this->sipCallerClient->campaignOptions($account) as $campaign) {
+            if ($campaign['id'] === $campaignId) {
+                return array_values(array_filter(array_map('trim', $campaign['var_names'])));
             }
-        } catch (Throwable) {
-            return [];
         }
 
         return [];
     }
 
-    private function extractVariables(string $rawJson): array
+    /**
+     * Valores "v1, v2, ..." del robot, ajustados al número de variables de la campaña.
+     *
+     * @param  array<int, string>  $varNames
+     * @return array<int, string>
+     */
+    private function orderedValues(array $varNames, string $raw): array
     {
-        $trimmed = trim($rawJson);
-
-        if ($trimmed === '' || $trimmed === '{}' || $trimmed === '[]') {
+        if ($varNames === []) {
             return [];
         }
 
-        try {
-            $decoded = json_decode($trimmed, true, 512, JSON_THROW_ON_ERROR);
-        } catch (Throwable) {
-            return [];
-        }
+        $values = $raw === '' ? [] : array_map('trim', explode(',', $raw));
 
-        if (! is_array($decoded) || array_is_list($decoded)) {
-            return [];
-        }
-
-        return $decoded;
+        return array_slice(array_pad($values, count($varNames), ''), 0, count($varNames));
     }
 }

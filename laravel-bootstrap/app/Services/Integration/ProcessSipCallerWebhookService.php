@@ -9,6 +9,7 @@ use App\Models\SipCallerAccount;
 use App\Models\WebhookReceipt;
 use App\Repositories\CampaignDispatchRepository;
 use App\Services\Bitrix24\Bitrix24Client;
+use App\Support\PhoneNumber;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -55,19 +56,24 @@ class ProcessSipCallerWebhookService
             return null;
         }
 
+        $digits = PhoneNumber::digits($phoneNumber);
+
+        // Se compara por dígitos: "+34 600 00 00 00" y "34600000000" son el mismo número
+        // (antes se exigía el mismo texto exacto y el resultado se perdía, auditoría B4).
         return CampaignDispatch::query()
             ->when($account !== null, fn ($query) => $query->where('sipcaller_account_id', $account->id))
             ->where('campaign_id', $campaignId)
-            ->where('phone_number', $phoneNumber)
             ->latest('id')
-            ->first();
+            ->limit(500)
+            ->get()
+            ->first(fn (CampaignDispatch $dispatch): bool => PhoneNumber::same($digits, PhoneNumber::digits((string) $dispatch->phone_number)));
     }
 
     private function updateBitrixEntity(CampaignDispatch $dispatch, array $payload): void
     {
         $fields = Arr::get($payload, 'crm_fields');
 
-        if (! is_array($fields) || $dispatch->portal === null || $dispatch->bitrix_entity_id <= 0) {
+        if (! is_array($fields) || $dispatch->portal === null || $dispatch->bitrix_entity_id <= 0 || $dispatch->bitrix_entity_type_id <= 0) {
             return;
         }
 

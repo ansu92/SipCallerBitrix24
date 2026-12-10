@@ -46,11 +46,7 @@ class EmbeddedStatusController extends Controller
                 'processed_at',
             ]) ?? collect();
 
-        $activeAccount = $portal?->sipCallerAccounts()->where('is_active', true)->first([
-            'id',
-            'account_id',
-            'default_campaign_id',
-        ]);
+        $activeAccount = $portal?->activeSipCallerAccount;
 
         $context = [
             'member_id' => $request->input('member_id')

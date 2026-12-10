@@ -45,6 +45,6 @@ class CampaignDispatch extends Model
 
     public function sipCallerAccount(): BelongsTo
     {
-        return $this->belongsTo(SipCallerAccount::class);
+        return $this->belongsTo(SipCallerAccount::class, 'sipcaller_account_id');
     }
 }

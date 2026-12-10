@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Services\Bitrix24;
 
 use App\Models\Portal;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -15,36 +17,38 @@ class Bitrix24Client
     {
         $this->ensureFreshToken($portal);
 
-        $endpoint = $this->resolveEndpoint($portal, $method);
-        $response = Http::acceptJson()->post($endpoint, array_merge($params, [
-            'auth' => $portal->access_token,
-        ]));
+        $response = $this->post($portal, $method, $params);
+
+        // Token caducado: se detecta por el campo "error" de Bitrix24, no buscando texto en el cuerpo.
+        if (in_array($this->errorCode($response), ['expired_token', 'invalid_token'], true)) {
+            $this->refreshToken($portal);
+            $response = $this->post($portal, $method, $params);
+        }
 
         if (! $response->successful()) {
-            $body = (string) $response->body();
-            $hint = $this->extractErrorFromBody($body);
-
-            if (str_contains($body, 'expired') || str_contains($body, 'invalid_token')) {
-                $this->refreshToken($portal);
-
-                $retryEndpoint = $this->resolveEndpoint($portal, $method);
-                $retryResponse = Http::acceptJson()->post($retryEndpoint, array_merge($params, [
-                    'auth' => $portal->access_token,
-                ]));
-
-                if ($retryResponse->successful()) {
-                    return $this->processResponse($retryResponse->json());
-                }
-
-                $hint = $this->extractErrorFromBody((string) $retryResponse->body());
-
-                throw new RuntimeException('Bitrix24 request failed (after token refresh) with HTTP '.$retryResponse->status().'.'.$hint);
-            }
-
-            throw new RuntimeException('Bitrix24 request failed with HTTP '.$response->status().'.'.$hint);
+            throw new RuntimeException('Bitrix24 request '.$method.' failed with HTTP '.$response->status().'.'.$this->extractErrorFromBody((string) $response->body()));
         }
 
         return $this->processResponse($response->json());
+    }
+
+    private function post(Portal $portal, string $method, array $params): Response
+    {
+        return Http::acceptJson()
+            ->timeout((int) config('bitrix24.timeout', 20))
+            // Solo se reintenta si no hubo respuesta (red caída o timeout), nunca ante un error de Bitrix.
+            ->retry(2, 500, fn (\Throwable $e): bool => $e instanceof ConnectionException, throw: false)
+            ->withoutRedirecting()
+            ->post($this->resolveEndpoint($portal, $method), array_merge($params, [
+                'auth' => $portal->access_token,
+            ]));
+    }
+
+    private function errorCode(Response $response): string
+    {
+        $json = $response->json();
+
+        return is_array($json) ? (string) ($json['error'] ?? '') : '';
     }
 
     /**

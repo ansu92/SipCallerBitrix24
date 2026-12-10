@@ -18,7 +18,6 @@ class SipCallerAccount extends Model
         'portal_id',
         'account_id',
         'api_key_token',
-        'default_campaign_id',
         'webhook_secret',
         'is_active',
         'metadata',

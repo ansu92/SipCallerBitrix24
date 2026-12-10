@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Bitrix24;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\SendDispatchToSipCaller;
 use App\Services\Bitrix24\Bitrix24InstallService;
 use App\Services\Integration\DispatchContactToCampaignService;
 use Illuminate\Http\JsonResponse;
@@ -47,14 +48,30 @@ class RobotExecutionController extends Controller
         $portal = $this->installService->syncRuntimeAuthorization($portal, (array) $request->input('auth', []));
 
         try {
-            $dispatch = $this->dispatchService->dispatch($portal, (array) $request->input('properties', []), (array) $payload);
+            $dispatch = $this->dispatchService->createPending($portal, (array) $request->input('properties', []), (array) $payload);
         } catch (Throwable $e) {
             report($e);
 
+            return response()->json(['status' => 'failed', 'error' => $e->getMessage()], 422);
+        }
+
+        // Con una cola real, Bitrix24 recibe respuesta al momento y los fallos se reintentan.
+        if (config('queue.default') !== 'sync') {
+            SendDispatchToSipCaller::dispatch($dispatch);
+
             return response()->json([
-                'status' => 'failed',
-                'error' => $e->getMessage(),
-            ], 502);
+                'status' => 'queued',
+                'dispatch_id' => $dispatch->id,
+                'campaign_id' => $dispatch->campaign_id,
+            ], 202);
+        }
+
+        try {
+            $dispatch = $this->dispatchService->send($dispatch);
+        } catch (Throwable $e) {
+            report($e);
+
+            return response()->json(['status' => 'failed', 'error' => $e->getMessage()], 502);
         }
 
         return response()->json([

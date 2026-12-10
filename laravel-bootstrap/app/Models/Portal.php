@@ -7,6 +7,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Portal extends Model
 {
@@ -53,6 +54,14 @@ class Portal extends Model
     public function sipCallerAccounts(): HasMany
     {
         return $this->hasMany(SipCallerAccount::class);
+    }
+
+    /**
+     * La cuenta de SipCaller activa del portal (como mucho una, ver SipCallerSettingsService::upsert).
+     */
+    public function activeSipCallerAccount(): HasOne
+    {
+        return $this->hasOne(SipCallerAccount::class)->where('is_active', true)->latestOfMany();
     }
 
     public function campaignDispatches(): HasMany

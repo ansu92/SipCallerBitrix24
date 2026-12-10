@@ -24,13 +24,9 @@ class Bitrix24InstallService
         $auth = (array) Arr::get($normalized, 'auth', []);
         $memberId = (string) Arr::get($auth, 'member_id', '');
         $domain = (string) Arr::get($auth, 'domain', '');
+        // normalizePayload ya junta data.* y los campos planos: no hace falta mirar también $payload (auditoría D9).
         $languageCode = (string) (Arr::get($normalized, 'data.LANGUAGE_ID')
-            ?? Arr::get($normalized, 'LANGUAGE_ID')
-            ?? Arr::get($payload, 'data.LANGUAGE_ID')
-            ?? Arr::get($payload, 'LANGUAGE_ID')
             ?? Arr::get($normalized, 'data.LANG')
-            ?? Arr::get($normalized, 'LANG')
-            ?? Arr::get($payload, 'data.LANG')
             ?? Arr::get($payload, 'LANG')
             ?? Arr::get($payload, 'LANGUAGE')
             ?? 'en');
@@ -216,9 +212,6 @@ class Bitrix24InstallService
             'auth' => $mergedAuth,
             'data' => $mergedData === [] ? null : $mergedData,
             'application_token' => (string) (Arr::get($mergedAuth, 'application_token') ?? Arr::get($payload, 'APPLICATION_TOKEN', '')),
-            'timestamp' => Arr::get($payload, 'timestamp') ?? Arr::get($payload, 'TS'),
-            'check_hash' => Arr::get($payload, 'check_hash'),
-            'raw' => $payload,
         ];
     }
 

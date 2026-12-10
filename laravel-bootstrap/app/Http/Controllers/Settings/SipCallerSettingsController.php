@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
+use App\Services\Bitrix24\Bitrix24RobotService;
 use App\Services\Portal\EmbeddedPortalContext;
 use App\Services\Portal\PortalContextService;
+use App\Services\SipCaller\SipCallerClient;
 use App\Services\SipCaller\SipCallerSettingsService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -18,23 +20,21 @@ class SipCallerSettingsController extends Controller
     public function __construct(
         private readonly PortalContextService $portalContextService,
         private readonly SipCallerSettingsService $settingsService,
-    ) {
-    }
+        private readonly SipCallerClient $sipCallerClient,
+        private readonly Bitrix24RobotService $robotService,
+    ) {}
 
     public function edit(Request $request): View
     {
         $portal = $this->portalContextService->resolveFromRequest($request);
-        $account = $portal?->sipCallerAccounts()->where('is_active', true)->first();
+        $account = $portal?->activeSipCallerAccount;
         $campaignOptions = [];
         $connectionError = null;
 
         if ($portal !== null && $account !== null && $request->boolean('load_campaigns')) {
             try {
-                $campaignsResponse = $this->settingsService->verifyCredentials([
-                    'account_id' => $account->account_id,
-                    'api_key_token' => $account->api_key_token,
-                ]);
-                $campaignOptions = $this->settingsService->extractCampaignOptions($campaignsResponse);
+                // El botón "Cargar campañas" pide siempre la lista actual.
+                $campaignOptions = $this->sipCallerClient->campaignOptions($account, fresh: true);
             } catch (Throwable $exception) {
                 $connectionError = $exception->getMessage();
             }
@@ -62,7 +62,7 @@ class SipCallerSettingsController extends Controller
                 ->withErrors(['portal' => __('app.portal_not_installed')]);
         }
 
-        $current = $portal->sipCallerAccounts()->where('is_active', true)->first();
+        $current = $portal->activeSipCallerAccount;
 
         $data = $request->validate([
             'account_id' => ['required', 'string'],
@@ -121,29 +121,14 @@ class SipCallerSettingsController extends Controller
         }
 
         try {
-            $robotService = app(\App\Services\Bitrix24\Bitrix24RobotService::class);
+            $this->robotService->reRegister($portal);
+        } catch (Throwable $exception) {
+            report($exception);
 
-            try {
-                $robotCode = (string) config('bitrix24.default_robot_code');
-                app(\App\Services\Bitrix24\Bitrix24Client::class)->call($portal, 'bizproc.robot.delete', ['CODE' => $robotCode]);
-            } catch (\Throwable) {
-            }
-
-            try {
-                $activityCode = (string) config('bitrix24.default_activity_code');
-                if ($activityCode !== '') {
-                    app(\App\Services\Bitrix24\Bitrix24Client::class)->call($portal, 'bizproc.activity.delete', ['CODE' => $activityCode]);
-                }
-            } catch (\Throwable) {
-            }
-
-            $robot = $robotService->registerRobot($portal);
-
-            return redirect()->route('settings.sipcaller.edit', $this->contextParams($request, ['load_campaigns' => 1]))->with('status', 'Robot refrescado OK. Nueva lista de campañas SipCaller cargada en Bitrix. Ctrl+Shift+R en automatizaciones.');
-        } catch (\Throwable $exception) {
-            return back()
-                ->withErrors(['sipcaller' => 'Error refrescando robot en Bitrix: ' . $exception->getMessage()
-                    . ' → Si es "access denied" o "auth expired", haz REINSTALAR la App Local 157 en DevOps Bitrix antes de volver a intentar.']);
+            return back()->withErrors(['sipcaller' => __('app.robot_refresh_failed', ['message' => $exception->getMessage()])]);
         }
+
+        return redirect()->route('settings.sipcaller.edit', $this->contextParams($request, ['load_campaigns' => 1]))
+            ->with('status', __('app.robot_refresh_ok'));
     }
 }

@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Services\Bitrix24\Bitrix24Client;
 use App\Services\Bitrix24\Bitrix24InstallService;
 use App\Services\Bitrix24\Bitrix24RobotService;
+use App\Services\Bitrix24\Placements;
 use App\Services\Bitrix24\PortalInstallationConflict;
 use App\Services\Portal\EmbeddedPortalContext;
 use App\Support\Redactor;
@@ -77,44 +78,23 @@ class AppLifecycleController extends Controller
 
         if (config('bitrix24.auto_register_robot')) {
             try {
-                $robotCode = (string) config('bitrix24.default_robot_code');
-                try {
-                    app(\App\Services\Bitrix24\Bitrix24Client::class)->call($portal, 'bizproc.robot.delete', ['CODE' => $robotCode]);
-                } catch (\Throwable) {
-                }
-                try {
-                    $activityCode = (string) config('bitrix24.default_activity_code');
-                    if ($activityCode !== '') {
-                        app(\App\Services\Bitrix24\Bitrix24Client::class)->call($portal, 'bizproc.activity.delete', ['CODE' => $activityCode]);
-                    }
-                } catch (\Throwable) {
-                }
-
-                $registration['robot'] = $this->robotService->registerRobot($portal);
+                $registration = $this->robotService->reRegister($portal);
             } catch (\Throwable $e) {
                 report($e);
-                $registrationErrors['robot'] = [
-                    'message' => $e->getMessage(),
-                    'code' => $e->getCode(),
-                ];
+                $registrationErrors['robot'] = ['message' => $e->getMessage(), 'code' => $e->getCode()];
             }
         }
 
-        if (config('bitrix24.auto_register_activity')) {
-            try {
-                $registration['activity'] = $this->robotService->registerActivity($portal);
-            } catch (\Throwable $e) {
-                report($e);
-                $registrationErrors['activity'] = [
-                    'message' => $e->getMessage(),
-                    'code' => $e->getCode(),
-                ];
-            }
+        try {
+            $this->robotService->bindUninstallEvent($portal);
+            $registration['uninstall_event'] = true;
+        } catch (\Throwable $e) {
+            report($e);
+            $registrationErrors['uninstall_event'] = ['message' => $e->getMessage(), 'code' => $e->getCode()];
         }
 
         if ($this->shouldRedirectToEmbeddedDashboard($request)) {
             $rawPlacement = (string) ($request->input('PLACEMENT') ?? 'DEFAULT');
-            $robotPlacements = ['ROBOT_ACTIVITY', 'ROBOT', 'CRM_ROBOT_ACTIVITY', 'TASK_ROBOT_ACTIVITY', 'BIZPROC_ROBOT_ACTIVITY'];
             $targetParams = [
                 // Contexto firmado: la UI embebida ya no confía en member_id / portal_domain.
                 EmbeddedPortalContext::PARAM => $this->portalContext->issue($portal),
@@ -126,7 +106,7 @@ class AppLifecycleController extends Controller
                 'PLACEMENT' => $rawPlacement !== '' ? $rawPlacement : 'DEFAULT',
             ];
 
-            if (in_array(strtoupper(trim($rawPlacement)), $robotPlacements, true)) {
+            if (Placements::isRobot($rawPlacement)) {
                 if ($request->filled('PLACEMENT_OPTIONS')) {
                     $targetParams['PLACEMENT_OPTIONS'] = $request->input('PLACEMENT_OPTIONS');
                 }
@@ -195,7 +175,7 @@ class AppLifecycleController extends Controller
 
     private function validateLifecyclePayload(array $payload): void
     {
-        $auth = (array) app(Bitrix24InstallService::class)->normalizePayload($payload)['auth'] ?? [];
+        $auth = (array) ($this->installService->normalizePayload($payload)['auth'] ?? []);
 
         validator(array_merge($payload, ['__normalized_auth' => $auth]), [
             '__normalized_auth.access_token' => ['required', 'string'],

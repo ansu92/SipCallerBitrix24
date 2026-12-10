@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Services\Bitrix24\Placements;
 use App\Services\Portal\PortalContextService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -19,9 +20,7 @@ class EmbeddedAppController extends Controller
     public function __invoke(Request $request): View|RedirectResponse
     {
         $placement = (string) $request->input('PLACEMENT');
-        $robotPlacements = ['ROBOT_ACTIVITY', 'ROBOT', 'CRM_ROBOT_ACTIVITY', 'TASK_ROBOT_ACTIVITY', 'BIZPROC_ROBOT_ACTIVITY'];
-        $trimmed = strtoupper(trim($placement));
-        if (in_array($trimmed, $robotPlacements, true)) {
+        if (Placements::isRobot($placement)) {
             $targetQuery = array_filter([
                 'DOMAIN' => $request->input('DOMAIN') ?? $request->input('auth.domain'),
                 'MEMBER_ID' => $request->input('MEMBER_ID') ?? $request->input('auth.member_id'),
@@ -35,7 +34,7 @@ class EmbeddedAppController extends Controller
         }
 
         $portal = $this->portalContextService->resolveFromRequest($request);
-        $activeAccount = $portal?->sipCallerAccounts()->where('is_active', true)->first();
+        $activeAccount = $portal?->activeSipCallerAccount;
 
         return view('welcome', [
             'bitrixContext' => [

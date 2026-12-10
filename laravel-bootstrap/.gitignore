@@ -2,6 +2,10 @@
 .DS_Store
 .env
 .env.backup
+# Ningún .env real en git (auditoría S11); solo plantillas *.example
+.env.*
+!.env.example
+!.env.*.example
 .phpactor.json
 .phpunit.result.cache
 /.codex
