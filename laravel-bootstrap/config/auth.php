@@ -1,6 +1,6 @@
 <?php
 
-use App\Models\User;
+use Illuminate\Foundation\Auth\User;
 
 return [
 
@@ -64,6 +64,7 @@ return [
     'providers' => [
         'users' => [
             'driver' => 'eloquent',
+            // La app no tiene usuarios propios: el acceso es por portal de Bitrix24.
             'model' => env('AUTH_MODEL', User::class),
         ],
 

@@ -1,13 +1,13 @@
 # Deploy en cPanel (sin acceso SSH/Terminal)
 
-Esta aplicaci�n Laravel est� preparada para publicarse en cPanel sin usar terminal.
+Esta aplicación Laravel está preparada para publicarse en cPanel (las migraciones se lanzan desde la Terminal de cPanel o un cron).
 
-## 0) Versi�n PHP obligatoria
+## 0) Versión PHP obligatoria
 
 En cPanel configura el dominio/subdominio con:
 
 - PHP 8.4 o PHP 8.5
-- Extensiones m�nimas activadas:
+- Extensiones mínimas activadas:
   - pdo_mysql
   - mysqli
   - mbstring
@@ -27,14 +27,14 @@ Habilita SSL (HTTPS). Bitrix24 requiere HTTPS.
 ## 1) Estructura final recomendada en tu cuenta cPanel
 
 ```
-/home/agwtbvcy/
+/home/USUARIO_CPANEL/
 ├── laravel-bootstrap/
 │   ├── app/
 │   ├── bootstrap/
 │   ├── config/
 │   ├── database/
 │   ├── lang/
-│   ├── public/             (solo como respaldo, no sirve aqu�)
+│   ├── public/             (solo como respaldo, no sirve aquí)
 │   ├── resources/
 │   ├── routes/
 │   ├── vendor/             (IMPORTANTE: incluido desde local)
@@ -47,8 +47,7 @@ Habilita SSL (HTTPS). Bitrix24 requiere HTTPS.
     ├── index.php
     ├── .htaccess
     ├── favicon.ico
-    ├── robots.txt
-    └── deploy-migrate.php  (solo temporal, luego borrar)
+    └── robots.txt
 ```
 
 Si usas un subdominio, reemplaza `public_html` por la carpeta raíz del subdominio, por ejemplo:
@@ -78,12 +77,12 @@ Te genera un zip listo en `storage/app/private/deploy/`.
 ## 3) Subir y descomprimir en cPanel
 
 1. Crea en tu cuenta la carpeta:
-   `/home/agwtbvcy/laravel-bootstrap`
+   `/home/USUARIO_CPANEL/laravel-bootstrap`
 2. Sube el zip ahí y descomprímelo.
-3. Entra en `/home/agwtbvcy/laravel-bootstrap/public`
+3. Entra en `/home/USUARIO_CPANEL/laravel-bootstrap/public`
 4. **Mueve** todos los archivos de esa carpeta a:
-   - dominio principal: `/home/agwtbvcy/public_html`
-   - subdominio: `/home/agwtbvcy/public_html/sipcaller-bitrix24`
+   - dominio principal: `/home/USUARIO_CPANEL/public_html`
+   - subdominio: `/home/USUARIO_CPANEL/public_html/sipcaller-bitrix24`
 
 Ahora `public_html/index.php` debe existir y `public_html/.htaccess` también.
 
@@ -119,15 +118,15 @@ $app = require_once __DIR__.'/../../laravel-bootstrap/bootstrap/app.php';
 
 ## 5) Crear el .env de producción en cPanel
 
-En `/home/agwtbvcy/laravel-bootstrap/.env` crea un archivo nuevo copiando el contenido
-de `.env.production` (incluido en este proyecto).
+En `/home/USUARIO_CPANEL/laravel-bootstrap/.env` crea un archivo nuevo copiando el contenido
+de `.env.production.example` (incluido en este proyecto).
 
 Cambia estos valores OBLIGATORIOS:
 
 - `APP_KEY`: pega la generada en local con `php artisan key:generate` (base64:...)
 - `APP_URL`: dominio real con HTTPS, p. ej. `https://sipcaller-bitrix24.tudominio.com`
-- `DB_DATABASE`: base real (ya tienes `agwtbvcy_sipcaller`)
-- `DB_USERNAME`: usuario real (ya tienes `agwtbvcy_bd`)
+- `DB_DATABASE`: base real (p. ej. `USUARIO_CPANEL_sipcaller`)
+- `DB_USERNAME`: usuario real (p. ej. `USUARIO_CPANEL_bd`)
 - `DB_PASSWORD`: contraseña real
 
 Los demás valores puedes dejarlos por defecto inicialmente.
@@ -149,40 +148,85 @@ Si puedes marcar recursivamente esas carpetas con permisos de escritura, hazlo.
 
 ---
 
-## 7) Ejecutar migraciones SIN terminal
+## 7) Ejecutar migraciones
 
-Carga en el navegador este archivo temporal (incluido en `public/`):
+No pongas scripts PHP en `public_html` para lanzar migraciones: cualquiera podría abrirlos.
 
-```text
-https://tudominio.com/deploy-migrate.php
+Opción A, **Terminal de cPanel** (o SSH):
+
+```bash
+cd ~/laravel-bootstrap
+php artisan migrate --force
 ```
 
-Debe mostrar:
-- Deploy migrate finished. Exit code: 0
+Opción B, sin terminal: en **cPanel → Cron Jobs** crea una tarea de una sola ejecución
+(por ejemplo, dentro de 2 minutos) con este comando, y bórrala cuando haya corrido:
 
-Si da error, revisa:
+```bash
+cd /home/USUARIO_CPANEL/laravel-bootstrap && php artisan migrate --force >> storage/logs/migrate.log 2>&1
+```
+
+Revisa `storage/logs/migrate.log`. Si da error, revisa:
 - credenciales de BD en `.env`
 - extensión `pdo_mysql` activa
 - permisos de `storage/logs`
-
-Cuando termine correctamente, **borra `public_html/deploy-migrate.php` inmediatamente**.
-No dejes este archivo accessible en producción.
 
 ---
 
 ## 8) Comprobación mínima
 
-Abre estas URLs en navegador:
+La UI solo se abre desde Bitrix24: abrir `https://tudominio.com/` o `/settings/sipcaller`
+directamente en el navegador muestra **"Abre la aplicación desde Bitrix24"** (403). Es lo esperado.
+
+Comprueba en su lugar:
 
 ```text
-https://tudominio.com/
-https://tudominio.com/settings/sipcaller
+https://tudominio.com/up          -> 200 (health check)
+Bitrix24 > Aplicaciones > SipCaller -> carga el panel y "Conexión SipCaller"
 ```
 
-Si `/settings/sipcaller` da 404, revisa que:
+Si la app da 404 dentro de Bitrix24, revisa que:
 - el `.htaccess` correcto esté en `public_html/.htaccess` (estándar de Laravel)
 - Apache tenga `mod_rewrite` activado
 - el documento raíz realmente apunte al contenido correcto
+
+---
+
+## 8b) Actualizar a la versión con los arreglos de la auditoría de seguridad
+
+1. **Antes de nada**: copia de seguridad de la base de datos y del `.env` (sobre todo `APP_KEY`).
+   Los tokens y API keys pasan a guardarse cifrados con `APP_KEY`: si se pierde o cambia,
+   hay que reinstalar la app en cada portal y volver a guardar las cuentas de SipCaller.
+2. Borra de `public_html` cualquier script suelto: `_debug-install.php`, `_install-raw.php`,
+   `_fix-portals-schema.php`, `deploy-migrate.php`.
+3. Añade al `.env` (ver `.env.example`):
+   - `SIPCALLER_WEBHOOK_SECRET=` un valor largo y aleatorio, y configura **el mismo** en SipCaller
+     (o un secreto por cuenta en el panel). Sin secreto, todos los webhooks responden 401.
+   - `SIPCALLER_WEBHOOK_CRM_FIELDS=` campos del CRM que el webhook puede escribir (vacío = ninguno).
+   - Opcionales: `BITRIX24_PORTAL_DOMAIN_PATTERN` (portales con dominio propio),
+     `BITRIX24_FRAME_ANCESTOR_DOMAINS`, límites `*_RATE_LIMIT_*`.
+4. Terminal de cPanel:
+
+   ```bash
+   cd ~/laravel-bootstrap
+   php artisan migrate --force      # cifra los secretos existentes y limpia columnas
+   php artisan optimize:clear
+   rm -f storage/logs/*.log         # contenían tokens en claro
+   ```
+
+5. Reinstala la app en cada portal de Bitrix24 (tokens nuevos, `application_token` guardado y
+   evento de desinstalación registrado) y, en SipCaller, genera una API key nueva y guárdala en el panel.
+6. Si hace falta, `php artisan bitrix24:robot:refresh` vuelve a registrar el robot en todos los portales.
+
+### Cola de envíos (opcional, recomendado)
+
+Con `QUEUE_CONNECTION=sync` (por defecto) el robot llama a SipCaller dentro de la propia petición
+de Bitrix24. Con `QUEUE_CONNECTION=database` el robot responde al momento y los envíos fallidos se
+reintentan. En cPanel → Cron Jobs, cada minuto:
+
+```bash
+cd /home/USUARIO_CPANEL/laravel-bootstrap && php artisan queue:work --stop-when-empty --max-time=55 >> storage/logs/queue.log 2>&1
+```
 
 ---
 
@@ -190,10 +234,10 @@ Si `/settings/sipcaller` da 404, revisa que:
 
 Una vez publicado, usa estas URLs para Bitrix24 y SipCaller:
 
-- Instalaci�n / callback de Bitrix24:
+- Instalación / callback de Bitrix24:
   - `POST https://tudominio.com/api/bitrix24/install`
 
-- Ejecuci�n del robot:
+- Ejecución del robot:
   - `POST https://tudominio.com/api/bitrix24/robot/execute`
 
 - Placement del robot (UI dentro de Bitrix24):
@@ -202,7 +246,7 @@ Una vez publicado, usa estas URLs para Bitrix24 y SipCaller:
 - Webhook recibido desde SipCaller:
   - `POST https://tudominio.com/api/webhooks/sipcaller`
 
-- Configuraci�n de SipCaller (UI embebida):
+- Configuración de SipCaller (UI embebida):
   - `https://tudominio.com/settings/sipcaller`
 
 ---
@@ -227,8 +271,10 @@ Una vez publicado, usa estas URLs para Bitrix24 y SipCaller:
 
 ## 11) Checklist de seguridad
 
-- No subas `.env` de local
-- Borra `deploy-migrate.php` después de usarlo
+- No subas `.env` de local (git solo admite plantillas `*.example`)
+- Mantén una copia segura de `APP_KEY`: los secretos de la base de datos están cifrados con ella
+- `SIPCALLER_WEBHOOK_SECRET` siempre configurado
+- No dejes scripts de diagnóstico o de migración en `public_html`
 - Usa HTTPS siempre
 - `APP_DEBUG=false` en `.env` de producción
 - No dejes listados de directorios activados

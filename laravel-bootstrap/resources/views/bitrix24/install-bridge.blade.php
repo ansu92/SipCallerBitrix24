@@ -40,18 +40,20 @@
             <div>
                 <a class="btn" href="{{ $dashboardUrl }}" target="_self">▶ Abrir SipCaller (mismo iframe)</a>
                 <a class="btn btn-green" href="{{ $dashboardUrl }}" target="_blank">🌐 Abrir en nueva pestaña</a>
-                <a class="btn btn-warn" href="https://preshow-ergonomic-coroner.ngrok-free.dev/?ngrok-skip-browser-warning=69420&DOMAIN={{ urlencode((string) $portal->portal_domain) }}&member_id={{ urlencode((string) $portal->member_id) }}&LANG=la&PLACEMENT=DEFAULT" target="_blank">⚠️ Saltar aviso ngrok</a>
             </div>
             <span class="url">{{ e($dashboardUrl) }}</span>
+            {{-- Ayuda solo para pruebas locales con ngrok (no en producción). --}}
+            @if (app()->environment('local'))
             <div class="warn">
                 <b>⚠️ Si NO cargan los menús en 10 segundos (pantalla en blanco o ruedita cargando):</b>
                 <ol>
-                    <li>Pulsa el botón verde <b>"🌐 Abrir en nueva pestaña"</b> o el botón naranja <b>"Saltar aviso ngrok"</b>.</li>
+                    <li>Pulsa el botón verde <b>"🌐 Abrir en nueva pestaña"</b>.</li>
                     <li>En la pestaña nueva, si te sale una pantalla de ngrok con un botón azul <b>"Visit Site"</b>, pulsalo <b>1 sola vez</b> (después no volverá a salir).</li>
                     <li>Cuando aparezca el menú <b>SipCaller Bitrix / Inicio / Conexión SipCaller</b> en la pestaña nueva, vuelve al iframe de Bitrix y haz <b>F5 (refresco)</b>. Ahora el iframe cargará sin bloqueos.</li>
                 </ol>
                 <div style="margin-top:.6rem;color:#fca5a5;">El cuelgue lo causa el warning gratuito de ngrok, que no se muestra dentro del iframe de Bitrix y se queda esperando. Se soluciona pasando 1 vez por el sitio en una pestaña nueva.</div>
             </div>
+            @endif
             <div class="status-line" id="status-line">Redirigiendo en 1s...</div>
         </div>
     </div>

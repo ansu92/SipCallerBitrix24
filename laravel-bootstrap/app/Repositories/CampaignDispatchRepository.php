@@ -7,7 +7,10 @@ namespace App\Repositories;
 use App\Models\CampaignDispatch;
 use App\Models\Portal;
 use App\Models\SipCallerAccount;
+use App\Services\Bitrix24\CrmEntityType;
+use App\Support\Redactor;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 
 class CampaignDispatchRepository
 {
@@ -24,50 +27,28 @@ class CampaignDispatchRepository
             } catch (\Throwable) {
                 $documentId = implode('|', array_values($documentId));
             }
-        } elseif ($documentId !== null && ! is_scalar($documentId)) {
+        } elseif (! is_scalar($documentId)) {
             $documentId = '';
         }
 
-        $entityTypeIdRaw = $properties['bitrix_entity_type_id'] ?? null;
-        $entityIdRaw = $properties['bitrix_entity_id'] ?? null;
+        $entityTypeId = $this->positiveInt($properties['bitrix_entity_type_id'] ?? null);
+        $entityId = $this->positiveInt($properties['bitrix_entity_id'] ?? null);
+        $document = is_array($payload['document_id'] ?? null) ? array_values($payload['document_id']) : [];
 
-        $entityTypeId = match (true) {
-            is_numeric($entityTypeIdRaw) => (int) $entityTypeIdRaw,
-            is_string($entityTypeIdRaw) && ctype_digit(trim($entityTypeIdRaw)) => (int) trim($entityTypeIdRaw),
-            default => 0,
-        };
-
-        $entityId = match (true) {
-            is_numeric($entityIdRaw) => (int) $entityIdRaw,
-            is_string($entityIdRaw) && ctype_digit(trim($entityIdRaw)) => (int) trim($entityIdRaw),
-            default => 0,
-        };
-
-        if (isset($payload['document_id']) && is_array($payload['document_id']) && count($payload['document_id']) >= 3) {
-            $docType = (string) ($payload['document_id'][1] ?? '');
-            $docIdRaw = $payload['document_id'][2] ?? null;
-
-            if ($entityTypeId <= 0) {
-                $entityTypeId = match (true) {
-                    str_contains($docType, 'Lead') => 1,
-                    str_contains($docType, 'Deal') => 2,
-                    str_contains($docType, 'Contact') => 3,
-                    str_contains($docType, 'Company') => 4,
-                    default => (int) ($payload['entity_type_id'] ?? 1),
-                };
-            }
-
-            if ($entityId <= 0 && is_numeric($docIdRaw)) {
-                $entityId = (int) $docIdRaw;
-            }
+        if ($entityTypeId === 0 && isset($document[1])) {
+            $entityTypeId = CrmEntityType::fromDocumentType((string) $document[1])->value ?? 0;
         }
 
-        if ($entityTypeId <= 0) {
-            $entityTypeId = (int) ($payload['entity_type_id'] ?? 1);
+        if ($entityId === 0 && isset($document[2])) {
+            $entityId = $this->entityIdFromDocumentId($document[2]);
         }
 
-        if ($entityId <= 0 && isset($payload['document_id']) && is_array($payload['document_id']) && isset($payload['document_id'][2]) && is_numeric($payload['document_id'][2])) {
-            $entityId = (int) $payload['document_id'][2];
+        if ($entityTypeId === 0 || $entityId === 0) {
+            // Sin suponer Lead: el webhook no actualizará el CRM para este envío.
+            Log::warning('CampaignDispatch: no se pudo identificar la entidad CRM del documento', [
+                'portal_id' => $portal->id,
+                'document_id' => $document,
+            ]);
         }
 
         return CampaignDispatch::query()->create([
@@ -80,8 +61,28 @@ class CampaignDispatchRepository
             'phone_number' => (string) ($properties['phone_number'] ?? ''),
             'contact_name' => (string) ($properties['contact_name'] ?? ''),
             'status' => 'pending',
-            'payload' => $payload,
+            // La petición del robot trae auth[access_token|refresh_token|application_token].
+            'payload' => Redactor::array($payload),
         ]);
+    }
+
+    private function positiveInt(mixed $value): int
+    {
+        $value = is_string($value) ? trim($value) : $value;
+
+        return is_numeric($value) && (int) $value > 0 ? (int) $value : 0;
+    }
+
+    /**
+     * Bitrix24 envía el id del documento como "LEAD_42", "DEAL_7"... o solo el número.
+     */
+    private function entityIdFromDocumentId(mixed $raw): int
+    {
+        if (is_numeric($raw)) {
+            return (int) $raw;
+        }
+
+        return is_string($raw) && preg_match('/^[A-Z]+_(\d+)$/', trim($raw), $m) === 1 ? (int) $m[1] : 0;
     }
 
     public function markSent(CampaignDispatch $dispatch, array $response): CampaignDispatch
@@ -89,6 +90,17 @@ class CampaignDispatchRepository
         $dispatch->forceFill([
             'status' => 'sent',
             'response_payload' => $response,
+            'processed_at' => Carbon::now(),
+        ])->save();
+
+        return $dispatch->refresh();
+    }
+
+    public function markFailed(CampaignDispatch $dispatch, string $error): CampaignDispatch
+    {
+        $dispatch->forceFill([
+            'status' => 'failed',
+            'response_payload' => ['error' => mb_substr($error, 0, 1000)],
             'processed_at' => Carbon::now(),
         ])->save();
 

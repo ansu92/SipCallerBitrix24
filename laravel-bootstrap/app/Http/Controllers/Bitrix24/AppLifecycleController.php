@@ -5,91 +5,98 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Bitrix24;
 
 use App\Http\Controllers\Controller;
+use App\Services\Bitrix24\Bitrix24Client;
 use App\Services\Bitrix24\Bitrix24InstallService;
 use App\Services\Bitrix24\Bitrix24RobotService;
+use App\Services\Bitrix24\Placements;
+use App\Services\Bitrix24\PortalInstallationConflict;
+use App\Services\Portal\EmbeddedPortalContext;
+use App\Support\Redactor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class AppLifecycleController extends Controller
 {
     public function __construct(
         private readonly Bitrix24InstallService $installService,
         private readonly Bitrix24RobotService $robotService,
-    ) {
-    }
+        private readonly Bitrix24Client $bitrix24Client,
+        private readonly EmbeddedPortalContext $portalContext,
+    ) {}
 
     public function install(Request $request): JsonResponse|Response
     {
         $payload = $request->all();
+        // Antes se registraba la petición completa, con AUTH_ID / REFRESH_ID en claro (auditoría S7).
         logger()->channel('daily')->info('BITRIX INSTALL INCOMING (method='.$request->method().')', [
-            'request_all' => $payload,
-            'query_all' => $request->query->all(),
-            'post_all' => $request->request->all(),
-            'json_all' => $request->json()->all(),
-            'content_raw' => substr((string) $request->getContent(), 0, 2000),
-            'headers' => array_filter($request->headers->all(), fn ($k) => in_array(strtolower($k), ['content-type','user-agent','accept','x-requested-with']), ARRAY_FILTER_USE_KEY),
+            'payload' => Redactor::array($payload),
+            'headers' => array_filter($request->headers->all(), fn ($k) => in_array(strtolower($k), ['content-type', 'user-agent', 'accept', 'x-requested-with']), ARRAY_FILTER_USE_KEY),
         ]);
         try {
             $this->validateLifecyclePayload($payload);
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            $normalized = app(\App\Services\Bitrix24\Bitrix24InstallService::class)->normalizePayload($payload);
+        } catch (ValidationException $e) {
+            $normalized = $this->installService->normalizePayload($payload);
             logger()->channel('daily')->error('BITRIX INSTALL VALIDATION FAILED', [
                 'errors' => $e->errors(),
-                'normalized_auth' => $normalized['auth'] ?? null,
+                'normalized_auth' => Redactor::array((array) ($normalized['auth'] ?? [])),
                 'payload_top_level_keys' => array_keys($payload),
                 'auth_keys_if_array' => is_array($payload['auth'] ?? null) ? array_keys($payload['auth']) : null,
             ]);
             throw $e;
         }
 
-        $portal = $this->installService->storeInstallation($payload);
+        $auth = (array) ($this->installService->normalizePayload($payload)['auth'] ?? []);
+        $domain = (string) ($auth['domain'] ?? '');
+
+        if (! $this->installService->isAllowedPortalDomain($domain)) {
+            logger()->warning('Bitrix24 install rejected: domain not allowed', ['domain' => $domain]);
+
+            return response()->json(['status' => 'rejected', 'error' => 'portal_domain_not_allowed'], 403);
+        }
+
+        if (config('bitrix24.verify_install_token')
+            && ! $this->bitrix24Client->isValidAccessToken($domain, (string) ($auth['access_token'] ?? ''))) {
+            logger()->warning('Bitrix24 install rejected: access_token not valid for portal', ['domain' => $domain]);
+
+            return response()->json(['status' => 'rejected', 'error' => 'invalid_access_token'], 403);
+        }
+
+        try {
+            $portal = $this->installService->storeInstallation($payload);
+        } catch (PortalInstallationConflict $e) {
+            logger()->warning('Bitrix24 install rejected: '.$e->getMessage());
+
+            return response()->json(['status' => 'rejected', 'error' => 'portal_conflict'], 409);
+        }
+
         $registration = [];
         $registrationErrors = [];
 
         if (config('bitrix24.auto_register_robot')) {
             try {
-                $robotCode = (string) config('bitrix24.default_robot_code');
-                try {
-                    app(\App\Services\Bitrix24\Bitrix24Client::class)->call($portal, 'bizproc.robot.delete', ['CODE' => $robotCode]);
-                } catch (\Throwable) {
-                }
-                try {
-                    $activityCode = (string) config('bitrix24.default_activity_code');
-                    if ($activityCode !== '') {
-                        app(\App\Services\Bitrix24\Bitrix24Client::class)->call($portal, 'bizproc.activity.delete', ['CODE' => $activityCode]);
-                    }
-                } catch (\Throwable) {
-                }
-
-                $registration['robot'] = $this->robotService->registerRobot($portal);
+                $registration = $this->robotService->reRegister($portal);
             } catch (\Throwable $e) {
                 report($e);
-                $registrationErrors['robot'] = [
-                    'message' => $e->getMessage(),
-                    'code' => $e->getCode(),
-                ];
+                $registrationErrors['robot'] = ['message' => $e->getMessage(), 'code' => $e->getCode()];
             }
         }
 
-        if (config('bitrix24.auto_register_activity')) {
-            try {
-                $registration['activity'] = $this->robotService->registerActivity($portal);
-            } catch (\Throwable $e) {
-                report($e);
-                $registrationErrors['activity'] = [
-                    'message' => $e->getMessage(),
-                    'code' => $e->getCode(),
-                ];
-            }
+        try {
+            $this->robotService->bindUninstallEvent($portal);
+            $registration['uninstall_event'] = true;
+        } catch (\Throwable $e) {
+            report($e);
+            $registrationErrors['uninstall_event'] = ['message' => $e->getMessage(), 'code' => $e->getCode()];
         }
 
         if ($this->shouldRedirectToEmbeddedDashboard($request)) {
             $rawPlacement = (string) ($request->input('PLACEMENT') ?? 'DEFAULT');
-            $robotPlacements = ['ROBOT_ACTIVITY', 'ROBOT', 'CRM_ROBOT_ACTIVITY', 'TASK_ROBOT_ACTIVITY', 'BIZPROC_ROBOT_ACTIVITY'];
             $targetParams = [
+                // Contexto firmado: la UI embebida ya no confía en member_id / portal_domain.
+                EmbeddedPortalContext::PARAM => $this->portalContext->issue($portal),
                 'portal_domain' => $portal->portal_domain,
                 'member_id' => $portal->member_id,
                 'DOMAIN' => $portal->portal_domain,
@@ -98,8 +105,7 @@ class AppLifecycleController extends Controller
                 'PLACEMENT' => $rawPlacement !== '' ? $rawPlacement : 'DEFAULT',
             ];
 
-            if (in_array(strtoupper(trim($rawPlacement)), $robotPlacements, true)) {
-                $targetParams['ngrok-skip-browser-warning'] = '69420';
+            if (Placements::isRobot($rawPlacement)) {
                 if ($request->filled('PLACEMENT_OPTIONS')) {
                     $targetParams['PLACEMENT_OPTIONS'] = $request->input('PLACEMENT_OPTIONS');
                 }
@@ -148,17 +154,27 @@ class AppLifecycleController extends Controller
 
     public function uninstall(Request $request): JsonResponse
     {
-        $portal = $this->installService->markUninstalled($request->all());
+        $payload = $request->all();
+        $portal = $this->installService->resolvePortalFromPayload($payload);
 
-        return response()->json([
-            'status' => 'uninstalled',
-            'portal_id' => $portal?->id,
-        ]);
+        if ($portal === null) {
+            return response()->json(['status' => 'ignored'], 404);
+        }
+
+        if (! $this->installService->verifyApplicationToken($portal, $payload)) {
+            logger()->warning('Bitrix24 uninstall rejected: invalid application_token', ['portal_id' => $portal->id]);
+
+            return response()->json(['status' => 'rejected', 'error' => 'invalid_application_token'], 401);
+        }
+
+        $this->installService->markUninstalled($portal);
+
+        return response()->json(['status' => 'uninstalled']);
     }
 
     private function validateLifecyclePayload(array $payload): void
     {
-        $auth = (array) app(Bitrix24InstallService::class)->normalizePayload($payload)['auth'] ?? [];
+        $auth = (array) ($this->installService->normalizePayload($payload)['auth'] ?? []);
 
         validator(array_merge($payload, ['__normalized_auth' => $auth]), [
             '__normalized_auth.access_token' => ['required', 'string'],

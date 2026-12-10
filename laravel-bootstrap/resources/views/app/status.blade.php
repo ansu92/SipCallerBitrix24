@@ -91,13 +91,6 @@
                         </span>
                     @endif
                 </li>
-                <li class="muted">
-                    @if (($activeAccount?->default_campaign_id) !== null)
-                        {{ __('app.status_summary_campaign_default', ['campaign' => e($activeAccount->default_campaign_id)]) }}
-                    @else
-                        {{ __('app.status_summary_campaign_missing') }}
-                    @endif
-                </li>
             </ul>
         </div>
 

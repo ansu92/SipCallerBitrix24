@@ -6,7 +6,7 @@ namespace App\Http\Controllers\Bitrix24;
 
 use App\Http\Controllers\Controller;
 use App\Services\Portal\PortalContextService;
-use App\Services\SipCaller\SipCallerSettingsService;
+use App\Services\SipCaller\SipCallerClient;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Throwable;
@@ -15,74 +15,45 @@ class RobotPlacementController extends Controller
 {
     public function __construct(
         private readonly PortalContextService $portalContextService,
-        private readonly SipCallerSettingsService $settingsService,
-    ) {
-    }
+        private readonly SipCallerClient $sipCallerClient,
+    ) {}
 
     public function __invoke(Request $request): View
     {
-        $placementOptions = $request->input('PLACEMENT_OPTIONS', []);
-        $currentValues = data_get($placementOptions, 'current_values', []);
+        $placementOptions = (array) $request->input('PLACEMENT_OPTIONS', []);
+        $currentValues = (array) data_get($placementOptions, 'current_values', []);
 
-        $portal = $this->portalContextService->resolveFromRequest($request);
+        $account = $this->portalContextService->resolveFromRequest($request)?->activeSipCallerAccount;
         $campaignsMeta = [];
         $loadCampaignsError = null;
-        $activeCampaignIds = [];
 
-        if ($portal !== null) {
-            $account = $portal->sipCallerAccounts()->where('is_active', true)->first();
-
-            if ($account !== null) {
-                try {
-                    $campaignsResponse = $this->settingsService->verifyCredentials([
-                        'account_id' => $account->account_id,
-                        'api_key_token' => $account->api_key_token,
-                    ]);
-
-                    $parsed = $this->settingsService->extractCampaignOptions($campaignsResponse);
-
-                    foreach ($parsed as $c) {
-                        $varNames = $c['var_names'] ?? [];
-                        if (! is_array($varNames)) {
-                            $varNames = [];
-                        }
-
-                        $campaignsMeta[] = [
-                            'id' => (string) $c['id'],
-                            'name' => (string) $c['name'],
-                            'state' => isset($c['state']) ? (string) $c['state'] : 'Unknown',
-                            'numbers_count' => isset($c['numbers_count']) ? (int) $c['numbers_count'] : 0,
-                            'var_names' => array_values(array_filter(array_map('strval', $varNames))),
-                        ];
-
-                        if (($c['state'] ?? null) === 'Active') {
-                            $activeCampaignIds[] = (string) $c['id'];
-                        }
-                    }
-                } catch (Throwable $e) {
-                    $loadCampaignsError = $e->getMessage();
+        if ($account !== null) {
+            try {
+                foreach ($this->sipCallerClient->campaignOptions($account) as $campaign) {
+                    $campaignsMeta[] = [
+                        'id' => $campaign['id'],
+                        'name' => $campaign['name'],
+                        'state' => $campaign['state'] ?? 'Unknown',
+                        'numbers_count' => (int) ($campaign['numbers_count'] ?? 0),
+                        'var_names' => $campaign['var_names'],
+                    ];
                 }
+            } catch (Throwable $e) {
+                $loadCampaignsError = $e->getMessage();
             }
         }
 
         $selectedCampaignId = (string) ($currentValues['campaign_id'] ?? '');
-        if ($selectedCampaignId === '' && $activeCampaignIds !== []) {
-            $selectedCampaignId = (string) $activeCampaignIds[0];
+        if ($selectedCampaignId === '') {
+            $firstActive = collect($campaignsMeta)->firstWhere('state', 'Active');
+            $selectedCampaignId = (string) ($firstActive['id'] ?? '');
         }
 
-        $initialVariables = [];
-        $additionalJson = (string) ($currentValues['additional_variables_json'] ?? '');
-        if ($additionalJson !== '' && $additionalJson !== '{}' && $additionalJson !== '[]') {
-            try {
-                $decoded = json_decode($additionalJson, true);
-                if (is_array($decoded) && ! array_is_list($decoded)) {
-                    foreach ($decoded as $k => $v) {
-                        $initialVariables[(string) $k] = (string) $v;
-                    }
-                }
-            } catch (Throwable) {
-            }
-        }
+        // json_decode sin JSON_THROW_ON_ERROR no lanza: el try/catch que había no hacía nada (auditoría U4).
+        $decoded = json_decode((string) ($currentValues['additional_variables_json'] ?? ''), true);
+        $initialVariables = is_array($decoded) && ! array_is_list($decoded)
+            ? array_map('strval', array_filter($decoded, 'is_scalar'))
+            : [];
 
         return view('bitrix24.robot-placement', [
             'placementOptions' => $placementOptions,
