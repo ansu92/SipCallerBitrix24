@@ -36,6 +36,12 @@ class RobotExecutionController extends Controller
             throw new RuntimeException('Bitrix24 portal not found for robot execution.');
         }
 
+        if (! $this->installService->verifyApplicationToken($portal, $payload)) {
+            logger()->warning('Bitrix24 robot execution rejected: invalid application_token', ['portal_id' => $portal->id]);
+
+            return response()->json(['status' => 'rejected', 'error' => 'invalid_application_token'], 401);
+        }
+
         $portal = $this->installService->syncRuntimeAuthorization($portal, (array) $request->input('auth', []));
         $dispatch = $this->dispatchService->dispatch($portal, (array) $request->input('properties', []), (array) $payload);
 

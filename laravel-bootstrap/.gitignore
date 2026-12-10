@@ -25,3 +25,7 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Scripts de diagnóstico: nunca en public/ (auditoría S6)
+/public/_*.php
+/public/deploy-*.php

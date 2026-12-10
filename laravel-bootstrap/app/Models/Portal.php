@@ -21,10 +21,18 @@ class Portal extends Model
         'refresh_token',
         'client_endpoint',
         'server_endpoint',
+        'application_token',
         'expires_at',
         'installed_at',
         'uninstalled_at',
         'app_status',
+        'installation_payload',
+    ];
+
+    protected $hidden = [
+        'access_token',
+        'refresh_token',
+        'application_token',
         'installation_payload',
     ];
 

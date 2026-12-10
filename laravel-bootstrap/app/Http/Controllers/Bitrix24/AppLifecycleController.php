@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Bitrix24;
 
 use App\Http\Controllers\Controller;
+use App\Services\Bitrix24\Bitrix24Client;
 use App\Services\Bitrix24\Bitrix24InstallService;
 use App\Services\Bitrix24\Bitrix24RobotService;
+use App\Services\Bitrix24\PortalInstallationConflict;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -18,6 +20,7 @@ class AppLifecycleController extends Controller
     public function __construct(
         private readonly Bitrix24InstallService $installService,
         private readonly Bitrix24RobotService $robotService,
+        private readonly Bitrix24Client $bitrix24Client,
     ) {
     }
 
@@ -45,7 +48,30 @@ class AppLifecycleController extends Controller
             throw $e;
         }
 
-        $portal = $this->installService->storeInstallation($payload);
+        $auth = (array) ($this->installService->normalizePayload($payload)['auth'] ?? []);
+        $domain = (string) ($auth['domain'] ?? '');
+
+        if (! $this->installService->isAllowedPortalDomain($domain)) {
+            logger()->warning('Bitrix24 install rejected: domain not allowed', ['domain' => $domain]);
+
+            return response()->json(['status' => 'rejected', 'error' => 'portal_domain_not_allowed'], 403);
+        }
+
+        if (config('bitrix24.verify_install_token')
+            && ! $this->bitrix24Client->isValidAccessToken($domain, (string) ($auth['access_token'] ?? ''))) {
+            logger()->warning('Bitrix24 install rejected: access_token not valid for portal', ['domain' => $domain]);
+
+            return response()->json(['status' => 'rejected', 'error' => 'invalid_access_token'], 403);
+        }
+
+        try {
+            $portal = $this->installService->storeInstallation($payload);
+        } catch (PortalInstallationConflict $e) {
+            logger()->warning('Bitrix24 install rejected: '.$e->getMessage());
+
+            return response()->json(['status' => 'rejected', 'error' => 'portal_conflict'], 409);
+        }
+
         $registration = [];
         $registrationErrors = [];
 
@@ -148,12 +174,22 @@ class AppLifecycleController extends Controller
 
     public function uninstall(Request $request): JsonResponse
     {
-        $portal = $this->installService->markUninstalled($request->all());
+        $payload = $request->all();
+        $portal = $this->installService->resolvePortalFromPayload($payload);
 
-        return response()->json([
-            'status' => 'uninstalled',
-            'portal_id' => $portal?->id,
-        ]);
+        if ($portal === null) {
+            return response()->json(['status' => 'ignored'], 404);
+        }
+
+        if (! $this->installService->verifyApplicationToken($portal, $payload)) {
+            logger()->warning('Bitrix24 uninstall rejected: invalid application_token', ['portal_id' => $portal->id]);
+
+            return response()->json(['status' => 'rejected', 'error' => 'invalid_application_token'], 401);
+        }
+
+        $this->installService->markUninstalled($portal);
+
+        return response()->json(['status' => 'uninstalled']);
     }
 
     private function validateLifecyclePayload(array $payload): void

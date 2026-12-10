@@ -8,6 +8,7 @@ use App\Models\Portal;
 use App\Repositories\PortalRepository;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 
 class Bitrix24InstallService
 {
@@ -51,6 +52,11 @@ class Bitrix24InstallService
             'installation_payload' => $normalized,
         ];
 
+        // La instalación desde el iframe no siempre trae application_token: no borrar el guardado.
+        if ($attributes['application_token'] === '') {
+            unset($attributes['application_token']);
+        }
+
         $existing = $this->portalRepository->findByMemberIdOrDomain(
             $memberId !== '' ? $memberId : null,
             $domain !== '' ? $domain : null,
@@ -60,24 +66,19 @@ class Bitrix24InstallService
             return Portal::query()->create($attributes);
         }
 
-        if ($existing->member_id !== $attributes['member_id'] || $existing->portal_domain !== $attributes['portal_domain']) {
-            $conflictingSameDomain = Portal::query()
-                ->where('id', '!=', $existing->id)
-                ->where('portal_domain', $attributes['portal_domain'])
-                ->first();
+        $sameDomain = $existing->portal_domain === $attributes['portal_domain'];
+        $sameMember = $existing->member_id === $attributes['member_id'];
+        // Instalaciones antiguas guardaban el dominio como member_id cuando Bitrix no lo enviaba.
+        $legacyPlaceholderMember = $sameDomain && $existing->member_id === $existing->portal_domain;
 
-            if ($conflictingSameDomain !== null) {
-                $conflictingSameDomain->delete();
-            }
-
-            $conflictingSameMember = Portal::query()
-                ->where('id', '!=', $existing->id)
-                ->where('member_id', $attributes['member_id'])
-                ->first();
-
-            if ($conflictingSameMember !== null) {
-                $conflictingSameMember->delete();
-            }
+        if (! ($sameDomain && ($sameMember || $legacyPlaceholderMember))) {
+            // Nunca reasignar ni borrar otro portal: antes se borraban en cascada sus cuentas y envíos.
+            throw new PortalInstallationConflict(sprintf(
+                'Installation conflicts with portal #%d (stored domain=%s, incoming domain=%s).',
+                $existing->id,
+                $existing->portal_domain,
+                $attributes['portal_domain'],
+            ));
         }
 
         $existing->forceFill($attributes)->save();
@@ -85,15 +86,8 @@ class Bitrix24InstallService
         return $existing->refresh();
     }
 
-    public function markUninstalled(array $payload): ?Portal
+    public function markUninstalled(Portal $portal): Portal
     {
-        $normalized = $this->normalizePayload($payload);
-        $portal = $this->resolvePortalFromPayload($normalized);
-
-        if ($portal === null) {
-            return null;
-        }
-
         $portal->forceFill([
             'uninstalled_at' => Carbon::now(),
             'app_status' => 'uninstalled',
@@ -113,6 +107,47 @@ class Bitrix24InstallService
         );
     }
 
+    /**
+     * Comprueba que la llamada la hace Bitrix24 para este portal comparando el
+     * application_token recibido con el guardado en la instalación.
+     *
+     * Si el portal todavía no tiene token (instalado antes del arreglo de B1), se
+     * acepta el primero que llegue y se guarda (trust on first use).
+     */
+    public function verifyApplicationToken(Portal $portal, array $payload): bool
+    {
+        $incoming = (string) ($this->normalizePayload($payload)['application_token'] ?? '');
+
+        if ($incoming === '') {
+            return false;
+        }
+
+        $stored = (string) ($portal->application_token ?? '');
+
+        if ($stored === '') {
+            Log::warning('Bitrix24: portal sin application_token; se guarda el primero recibido.', [
+                'portal_id' => $portal->id,
+                'portal_domain' => $portal->portal_domain,
+            ]);
+            $portal->forceFill(['application_token' => $incoming])->save();
+
+            return true;
+        }
+
+        return hash_equals($stored, $incoming);
+    }
+
+    public function isAllowedPortalDomain(string $domain): bool
+    {
+        $pattern = (string) config('bitrix24.portal_domain_pattern', '');
+
+        return $domain !== '' && ($pattern === '' || preg_match($pattern, $domain) === 1);
+    }
+
+    /**
+     * Actualiza los tokens que Bitrix24 envía en cada llamada. Debe llamarse solo
+     * después de verifyApplicationToken().
+     */
     public function syncRuntimeAuthorization(Portal $portal, array $auth): Portal
     {
         $normalizedAuth = $this->normalizeAuth($auth);
@@ -121,16 +156,37 @@ class Bitrix24InstallService
             return $portal;
         }
 
+        $clientEndpoint = (string) Arr::get($normalizedAuth, 'client_endpoint', '');
+
+        if (! $this->endpointBelongsToDomain($clientEndpoint, (string) $portal->portal_domain)) {
+            $clientEndpoint = (string) $portal->client_endpoint;
+        }
+
         $portal->forceFill([
             'access_token' => (string) Arr::get($normalizedAuth, 'access_token', $portal->access_token),
             'refresh_token' => (string) Arr::get($normalizedAuth, 'refresh_token', $portal->refresh_token),
-            'client_endpoint' => (string) Arr::get($normalizedAuth, 'client_endpoint', $portal->client_endpoint),
-            'server_endpoint' => (string) Arr::get($normalizedAuth, 'server_endpoint', $portal->server_endpoint),
-            'application_token' => (string) Arr::get($normalizedAuth, 'application_token', $portal->application_token),
+            'client_endpoint' => $clientEndpoint,
+            // server_endpoint y application_token nunca se toman de una llamada en tiempo de ejecución.
+            'server_endpoint' => (string) config('bitrix24.oauth_url'),
             'expires_at' => $this->expiresAt($normalizedAuth) ?? $portal->expires_at,
         ])->save();
 
         return $portal->refresh();
+    }
+
+    private function endpointBelongsToDomain(string $endpoint, string $domain): bool
+    {
+        if ($endpoint === '' || $domain === '') {
+            return false;
+        }
+
+        $parts = parse_url($endpoint);
+
+        return is_array($parts)
+            && ($parts['scheme'] ?? '') === 'https'
+            && mb_strtolower((string) ($parts['host'] ?? '')) === mb_strtolower($domain)
+            && ! isset($parts['user'], $parts['pass'])
+            && ! isset($parts['port']);
     }
 
     public function normalizePayload(array $payload): array
@@ -214,13 +270,6 @@ class Bitrix24InstallService
             ?? Arr::get($source, 'auth.CLIENT_ENDPOINT')
             ?? ''
         ));
-        $serverEndpoint = trim((string) (
-            Arr::get($source, 'server_endpoint')
-            ?? Arr::get($source, 'SERVER_ENDPOINT')
-            ?? Arr::get($source, 'auth.server_endpoint')
-            ?? Arr::get($source, 'auth.SERVER_ENDPOINT')
-            ?? ''
-        ));
         $userId = Arr::get($source, 'user_id')
             ?? Arr::get($source, 'USER_ID')
             ?? Arr::get($source, 'auth.user_id')
@@ -232,29 +281,18 @@ class Bitrix24InstallService
             ?? Arr::get($source, 'auth.AUTH_EXPIRES')
             ?? Arr::get($source, 'auth.AUTH_EXPIRES_IN');
 
-        if ($clientEndpoint !== '' && ! str_contains($clientEndpoint, $domain !== '' ? $domain : 'NO_DOMAIN_MATCH')) {
-            $clientEndpoint = '';
-        }
-
-        if ($domain !== '' && $clientEndpoint === '') {
-            $clientEndpoint = sprintf('https://%s/rest/', rtrim($domain, '/'));
+        // El host del client_endpoint debe ser exactamente el dominio del portal (antes bastaba con
+        // que la URL "contuviera" el dominio, p. ej. https://evil.com/?x=portal.bitrix24.com).
+        if (! $this->endpointBelongsToDomain($clientEndpoint, $domain)) {
+            $clientEndpoint = $domain !== '' ? sprintf('https://%s/rest/', $domain) : '';
         }
 
         if ($clientEndpoint !== '') {
             $clientEndpoint = rtrim($clientEndpoint, '/').'/';
         }
 
-        if ($serverEndpoint !== '' && str_contains($serverEndpoint, 'oauth.bitrix.info/rest/')) {
-            $serverEndpoint = 'https://oauth.bitrix.info/oauth/token/';
-        }
-
-        if ($domain !== '' && $serverEndpoint === '') {
-            $serverEndpoint = 'https://oauth.bitrix.info/oauth/token/';
-        }
-
-        if ($serverEndpoint !== '') {
-            $serverEndpoint = rtrim($serverEndpoint, '/').'/';
-        }
+        // El server_endpoint recibido se ignora siempre: es donde se envía el client_secret.
+        $serverEndpoint = $domain !== '' ? (string) config('bitrix24.oauth_url') : '';
 
         $auth = [
             'access_token' => $accessToken,

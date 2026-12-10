@@ -41,11 +41,6 @@ if [ -f "${PROJECT_DIR}/DEPLOY_CPANEL.md" ]; then
   cp "${PROJECT_DIR}/DEPLOY_CPANEL.md" "${TMP_DIR}/DEPLOY_CPANEL.md"
 fi
 
-if [ -f "${PROJECT_DIR}/public/deploy-migrate.php" ]; then
-  mkdir -p "${TMP_DIR}/public"
-  cp "${PROJECT_DIR}/public/deploy-migrate.php" "${TMP_DIR}/public/deploy-migrate.php"
-fi
-
 echo "==> Comprimiendo en ${ZIP_PATH}"
 (cd "${TMP_DIR}" && zip -r "${ZIP_PATH}" . >/dev/null)
 
@@ -62,5 +57,5 @@ echo "3. Mover contenido de laravel-bootstrap/public hacia tu public_html (o ra√
 echo "4. Crear laravel-bootstrap/.env copiando .env.production y rellenando APP_KEY, APP_URL y credenciales BD"
 echo "5. Ajustar rutas en public_html/index.php seg√∫n si usas dominio principal o subdominio"
 echo "6. Dar permisos de escritura a storage/ y bootstrap/cache"
-echo "7. Abrir https://tudominio.com/deploy-migrate.php, esperar 'Exit code: 0' y BORRAR deploy-migrate.php"
+echo "7. Ejecutar migraciones desde la Terminal de cPanel: cd ~/laravel-bootstrap && php artisan migrate --force"
 echo "8. Probar / y /settings/sipcaller"

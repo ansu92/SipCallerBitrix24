@@ -47,6 +47,39 @@ class Bitrix24Client
         return $this->processResponse($response->json());
     }
 
+    /**
+     * Comprueba con app.info que el access_token es válido en ese portal.
+     * Se usa antes de guardar una instalación, cuando aún no hay Portal.
+     */
+    public function isValidAccessToken(string $domain, string $accessToken): bool
+    {
+        if ($domain === '' || $accessToken === '') {
+            return false;
+        }
+
+        try {
+            $response = Http::acceptJson()
+                ->asForm()
+                ->timeout(15)
+                ->withoutRedirecting()
+                ->post('https://'.$domain.'/rest/app.info.json', ['auth' => $accessToken]);
+        } catch (\Throwable $e) {
+            Log::warning('Bitrix24Client: app.info no respondió al verificar la instalación', [
+                'domain' => $domain,
+                'error' => $e->getMessage(),
+            ]);
+
+            return false;
+        }
+
+        $data = $response->json();
+
+        return $response->successful()
+            && is_array($data)
+            && ! array_key_exists('error', $data)
+            && is_array($data['result'] ?? null);
+    }
+
     public function updateCrmItem(Portal $portal, int $entityTypeId, int $itemId, array $fields): array
     {
         return $this->call($portal, 'crm.item.update', [
@@ -72,16 +105,14 @@ class Bitrix24Client
     private function refreshToken(Portal $portal): void
     {
         $refresh = (string) ($portal->refresh_token ?? '');
-        $serverEndpoint = trim((string) ($portal->server_endpoint ?? ''));
+        // Siempre la URL fija de config: aquí viaja el client_secret y el valor guardado
+        // en el portal pudo venir de una petición manipulada.
+        $serverEndpoint = (string) config('bitrix24.oauth_url');
 
         if ($refresh === '') {
             Log::warning('Bitrix24Client: no refresh_token para portal id='.$portal->id.', no se puede refrescar access_token.');
 
             return;
-        }
-
-        if ($serverEndpoint === '') {
-            $serverEndpoint = 'https://oauth.bitrix.info/oauth/token/';
         }
 
         try {
@@ -137,8 +168,12 @@ class Bitrix24Client
     private function resolveEndpoint(Portal $portal, string $method): string
     {
         $candidate = trim((string) $portal->client_endpoint);
+        $domain = mb_strtolower(trim((string) $portal->portal_domain, '/'));
+        $host = mb_strtolower((string) (parse_url($candidate, PHP_URL_HOST) ?? ''));
 
-        if ($candidate === '') {
+        // Un client_endpoint guardado que no apunte al dominio del portal no se usa:
+        // se le enviaría el access_token del portal.
+        if ($candidate === '' || $host !== $domain || ! str_starts_with($candidate, 'https://')) {
             $candidate = 'https://'.trim((string) $portal->portal_domain, '/').'/rest/';
         }
 

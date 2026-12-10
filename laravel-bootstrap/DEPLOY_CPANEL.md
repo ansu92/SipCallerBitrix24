@@ -47,8 +47,7 @@ Habilita SSL (HTTPS). Bitrix24 requiere HTTPS.
     ├── index.php
     ├── .htaccess
     ├── favicon.ico
-    ├── robots.txt
-    └── deploy-migrate.php  (solo temporal, luego borrar)
+    └── robots.txt
 ```
 
 Si usas un subdominio, reemplaza `public_html` por la carpeta raíz del subdominio, por ejemplo:
@@ -149,24 +148,28 @@ Si puedes marcar recursivamente esas carpetas con permisos de escritura, hazlo.
 
 ---
 
-## 7) Ejecutar migraciones SIN terminal
+## 7) Ejecutar migraciones
 
-Carga en el navegador este archivo temporal (incluido en `public/`):
+No pongas scripts PHP en `public_html` para lanzar migraciones: cualquiera podría abrirlos.
 
-```text
-https://tudominio.com/deploy-migrate.php
+Opción A, **Terminal de cPanel** (o SSH):
+
+```bash
+cd ~/laravel-bootstrap
+php artisan migrate --force
 ```
 
-Debe mostrar:
-- Deploy migrate finished. Exit code: 0
+Opción B, sin terminal: en **cPanel → Cron Jobs** crea una tarea de una sola ejecución
+(por ejemplo, dentro de 2 minutos) con este comando, y bórrala cuando haya corrido:
 
-Si da error, revisa:
+```bash
+cd /home/USUARIO_CPANEL/laravel-bootstrap && php artisan migrate --force >> storage/logs/migrate.log 2>&1
+```
+
+Revisa `storage/logs/migrate.log`. Si da error, revisa:
 - credenciales de BD en `.env`
 - extensión `pdo_mysql` activa
 - permisos de `storage/logs`
-
-Cuando termine correctamente, **borra `public_html/deploy-migrate.php` inmediatamente**.
-No dejes este archivo accessible en producción.
 
 ---
 
@@ -228,7 +231,7 @@ Una vez publicado, usa estas URLs para Bitrix24 y SipCaller:
 ## 11) Checklist de seguridad
 
 - No subas `.env` de local
-- Borra `deploy-migrate.php` después de usarlo
+- No dejes scripts de diagnóstico o de migración en `public_html`
 - Usa HTTPS siempre
 - `APP_DEBUG=false` en `.env` de producción
 - No dejes listados de directorios activados
