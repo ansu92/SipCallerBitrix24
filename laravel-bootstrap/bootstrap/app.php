@@ -18,7 +18,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->use([
+        // append (no use): use() reemplaza toda la pila global de Laravel (proxies,
+        // mantenimiento, tamaño de POST, TrimStrings...).
+        $middleware->append([
             AllowBitrixIframeEmbedding::class,
         ]);
         $middleware->alias([
