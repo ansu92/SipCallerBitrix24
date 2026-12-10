@@ -18,10 +18,11 @@
 @section('content')
 <script src="https://cdn.bitrix24.com/js/b24.js"></script>
 <script>
-window.__CAMPAIGNS_META__ = @json($campaignsMeta, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_FORCE_OBJECT);
-window.__SELECTED_CAMPAIGN_ID__ = @json($selectedCampaignId, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-window.__INITIAL_VARIABLES__ = @json((array) $initialVariables, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_FORCE_OBJECT);
-window.__CURRENT_VALUES__ = @json($currentValues, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_FORCE_OBJECT);
+// JSON_HEX_*: Laravel los quita al pasar flags propios; sin ellos "</script>" o ' en los datos rompen la página (auditoría S10).
+window.__CAMPAIGNS_META__ = @json($campaignsMeta, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_FORCE_OBJECT);
+window.__SELECTED_CAMPAIGN_ID__ = @json($selectedCampaignId, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+window.__INITIAL_VARIABLES__ = @json((array) $initialVariables, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_FORCE_OBJECT);
+window.__CURRENT_VALUES__ = @json($currentValues, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_FORCE_OBJECT);
 </script>
 
 <style>
@@ -204,7 +205,7 @@ window.__CURRENT_VALUES__ = @json($currentValues, JSON_UNESCAPED_UNICODE | JSON_
                                 value="{{ $c['id'] }}"
                                 @selected(strval($c['id']) === $selectedCampaignId)
                                 data-state="{{ $c['state'] }}"
-                                data-varnames='@json($c['var_names'] ?? [], JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)'>
+                                data-varnames='@json($c['var_names'] ?? [], JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)'>
                                 {{ $c['name'] }}
                                 @if(!empty($c['state'])) [{{ $c['state'] }}] @endif
                                 @if(!empty($c['numbers_count'])) ({{ $c['numbers_count'] }} nums) @endif
@@ -292,6 +293,13 @@ window.__CURRENT_VALUES__ = @json($currentValues, JSON_UNESCAPED_UNICODE | JSON_
     const cancelBtn = document.getElementById('cancelBtn');
     const payloadPreview = document.getElementById('payloadPreview');
 
+    // Todo dato que venga de SipCaller o de la petición se escapa antes de ir a innerHTML (auditoría S10).
+    function esc(value) {
+        return String(value).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+
     function getCampaignMeta(id) {
         return CAMPAIGNS.find(function (c) { return String(c.id) === String(id); }) || null;
     }
@@ -308,8 +316,9 @@ window.__CURRENT_VALUES__ = @json($currentValues, JSON_UNESCAPED_UNICODE | JSON_
 
         const state = String(meta.state || 'Unknown');
         if (stateHint) {
-            stateHint.innerHTML = 'Estado: <span class="tag-state state-' + state + '">' + state.toUpperCase() + '</span> · ' +
-                (meta.numbers_count || 0) + ' contacto(s) en cola.';
+            const stateClass = state.replace(/[^A-Za-z0-9_-]/g, '');
+            stateHint.innerHTML = 'Estado: <span class="tag-state state-' + stateClass + '">' + esc(state.toUpperCase()) + '</span> · ' +
+                esc(parseInt(meta.numbers_count, 10) || 0) + ' contacto(s) en cola.';
         }
 
         const varNames = Array.isArray(meta.var_names) ? meta.var_names : [];
@@ -321,13 +330,13 @@ window.__CURRENT_VALUES__ = @json($currentValues, JSON_UNESCAPED_UNICODE | JSON_
         }
 
         const rows = varNames.map(function (vn, idx) {
-            const safeName = String(vn).replace(/"/g, '&quot;');
+            const safeName = esc(vn);
             const existingValue = (function () {
                 if (initialVariables && Object.prototype.hasOwnProperty.call(initialVariables, vn)) {
-                    return String(initialVariables[vn]).replace(/"/g, '&quot;');
+                    return esc(initialVariables[vn]);
                 }
                 if (vn === 'Name') {
-                    return String(currentValues.contact_name || '{=TITLE:lead}').replace(/"/g, '&quot;');
+                    return esc(currentValues.contact_name || '{=TITLE:lead}');
                 }
                 if (vn === 'Balance') {
                     return '';
@@ -380,7 +389,7 @@ window.__CURRENT_VALUES__ = @json($currentValues, JSON_UNESCAPED_UNICODE | JSON_
             bitrix_entity_type_id: Number(document.getElementById('bitrix_entity_type_id').value || 1),
             bitrix_entity_id: String(document.getElementById('bitrix_entity_id').value || ''),
             result_field_code: String(document.getElementById('result_field_code').value || ''),
-            additional_variables_json: JSON.stringify(additionalVars, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+            additional_variables_json: JSON.stringify(additionalVars) // antes pasaba constantes de PHP: ReferenceError en JS
         };
     }
 

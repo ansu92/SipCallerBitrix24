@@ -7,6 +7,7 @@ namespace App\Repositories;
 use App\Models\CampaignDispatch;
 use App\Models\Portal;
 use App\Models\SipCallerAccount;
+use App\Support\Redactor;
 use Illuminate\Support\Carbon;
 
 class CampaignDispatchRepository
@@ -77,7 +78,8 @@ class CampaignDispatchRepository
             'phone_number' => (string) ($properties['phone_number'] ?? ''),
             'contact_name' => (string) ($properties['contact_name'] ?? ''),
             'status' => 'pending',
-            'payload' => $payload,
+            // La petición del robot trae auth[access_token|refresh_token|application_token].
+            'payload' => Redactor::array($payload),
         ]);
     }
 

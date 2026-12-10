@@ -10,6 +10,7 @@ use App\Services\Bitrix24\Bitrix24InstallService;
 use App\Services\Bitrix24\Bitrix24RobotService;
 use App\Services\Bitrix24\PortalInstallationConflict;
 use App\Services\Portal\EmbeddedPortalContext;
+use App\Support\Redactor;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -29,21 +30,18 @@ class AppLifecycleController extends Controller
     public function install(Request $request): JsonResponse|Response
     {
         $payload = $request->all();
+        // Antes se registraba la petición completa, con AUTH_ID / REFRESH_ID en claro (auditoría S7).
         logger()->channel('daily')->info('BITRIX INSTALL INCOMING (method='.$request->method().')', [
-            'request_all' => $payload,
-            'query_all' => $request->query->all(),
-            'post_all' => $request->request->all(),
-            'json_all' => $request->json()->all(),
-            'content_raw' => substr((string) $request->getContent(), 0, 2000),
-            'headers' => array_filter($request->headers->all(), fn ($k) => in_array(strtolower($k), ['content-type','user-agent','accept','x-requested-with']), ARRAY_FILTER_USE_KEY),
+            'payload' => Redactor::array($payload),
+            'headers' => array_filter($request->headers->all(), fn ($k) => in_array(strtolower($k), ['content-type', 'user-agent', 'accept', 'x-requested-with']), ARRAY_FILTER_USE_KEY),
         ]);
         try {
             $this->validateLifecyclePayload($payload);
         } catch (\Illuminate\Validation\ValidationException $e) {
-            $normalized = app(\App\Services\Bitrix24\Bitrix24InstallService::class)->normalizePayload($payload);
+            $normalized = $this->installService->normalizePayload($payload);
             logger()->channel('daily')->error('BITRIX INSTALL VALIDATION FAILED', [
                 'errors' => $e->errors(),
-                'normalized_auth' => $normalized['auth'] ?? null,
+                'normalized_auth' => Redactor::array((array) ($normalized['auth'] ?? [])),
                 'payload_top_level_keys' => array_keys($payload),
                 'auth_keys_if_array' => is_array($payload['auth'] ?? null) ? array_keys($payload['auth']) : null,
             ]);

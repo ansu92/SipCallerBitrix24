@@ -39,6 +39,10 @@ class Portal extends Model
     protected function casts(): array
     {
         return [
+            // Cifrados con APP_KEY (auditoría S8).
+            'access_token' => 'encrypted',
+            'refresh_token' => 'encrypted',
+            'application_token' => 'encrypted',
             'installation_payload' => 'array',
             'expires_at' => 'datetime',
             'installed_at' => 'datetime',

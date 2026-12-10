@@ -24,10 +24,18 @@ class SipCallerAccount extends Model
         'metadata',
     ];
 
+    protected $hidden = [
+        'api_key_token',
+        'webhook_secret',
+    ];
+
     protected function casts(): array
     {
         return [
             'is_active' => 'boolean',
+            // Cifrados con APP_KEY (auditoría S8).
+            'api_key_token' => 'encrypted',
+            'webhook_secret' => 'encrypted',
             'metadata' => 'array',
         ];
     }

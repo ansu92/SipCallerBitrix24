@@ -6,6 +6,7 @@ namespace App\Services\Bitrix24;
 
 use App\Models\Portal;
 use App\Repositories\PortalRepository;
+use App\Support\Redactor;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
@@ -49,7 +50,8 @@ class Bitrix24InstallService
             'installed_at' => Carbon::now(),
             'uninstalled_at' => null,
             'app_status' => (string) Arr::get($auth, 'status', 'T'),
-            'installation_payload' => $normalized,
+            // Sin tokens: ya están en sus columnas (cifradas) y aquí quedaban en claro (auditoría S7).
+            'installation_payload' => Redactor::array($normalized),
         ];
 
         // La instalación desde el iframe no siempre trae application_token: no borrar el guardado.

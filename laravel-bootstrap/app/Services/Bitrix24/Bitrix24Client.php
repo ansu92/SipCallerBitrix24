@@ -132,7 +132,7 @@ class Bitrix24Client
             $data = $response->json();
 
             if (! is_array($data) || empty($data['access_token'])) {
-                Log::warning('Bitrix24Client: refresh token no devolvió access_token', ['response' => $data]);
+                Log::warning('Bitrix24Client: refresh token no devolvió access_token', ['response' => is_array($data) ? \App\Support\Redactor::array($data) : $data]);
 
                 return;
             }

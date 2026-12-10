@@ -29,7 +29,8 @@ class ProcessSipCallerWebhookService
             'sipcaller_account_id' => $account?->id ?? $dispatch?->sipcaller_account_id,
             'source' => 'sipcaller',
             'external_event_id' => (string) (Arr::get($payload, 'eventId') ?? Arr::get($payload, 'id') ?? ''),
-            'signature' => $signature,
+            // Con firma "en claro" la cabecera ES el secreto: se guarda solo una huella.
+            'signature' => $signature !== null && $signature !== '' ? 'sha256:'.substr(hash('sha256', $signature), 0, 16) : null,
             'status' => 'received',
             'payload' => $payload,
             'processed_at' => Carbon::now(),

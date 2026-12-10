@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Services\Portal\EmbeddedPortalContext;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\View\View;
 
@@ -16,6 +19,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Model::shouldBeStrict($this->app->isLocal());
+
+        $this->configureRateLimits();
 
         // Parámetros que llevan todos los enlaces de la UI embebida (bxRoute() en app/helpers.php).
         // Antes este composer estaba duplicado en BitrixEmbeddedUiServiceProvider y corría dos veces.
@@ -53,5 +58,24 @@ class AppServiceProvider extends ServiceProvider
                 EmbeddedPortalContext::PARAM => is_string($ctx) && $ctx !== '' ? $ctx : null,
             ])->filter()->all());
         });
+    }
+
+    /**
+     * Límites por minuto (auditoría S12). El robot se limita por portal y no por IP: Bitrix24
+     * envía las ejecuciones de muchos portales desde las mismas IPs, y un proceso de negocio
+     * sobre cientos de leads lanza cientos de llamadas seguidas.
+     */
+    private function configureRateLimits(): void
+    {
+        $limits = (array) config('bitrix24.rate_limits', []);
+
+        RateLimiter::for('bitrix-robot', static fn (Request $request) => Limit::perMinute((int) ($limits['robot'] ?? 600))
+            ->by('robot:'.($request->input('auth.member_id') ?: $request->input('auth.domain') ?: $request->ip())));
+
+        RateLimiter::for('bitrix-lifecycle', static fn (Request $request) => Limit::perMinute((int) ($limits['lifecycle'] ?? 60))
+            ->by('lifecycle:'.$request->ip()));
+
+        RateLimiter::for('sipcaller-webhook', static fn (Request $request) => Limit::perMinute((int) ($limits['webhook'] ?? 600))
+            ->by('webhook:'.($request->input('accountId') ?: $request->ip())));
     }
 }
