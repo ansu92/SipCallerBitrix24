@@ -82,7 +82,7 @@
 
             {{-- Formulario aparte: antes estaba anidado en el de guardar y su botón enviaba ese. --}}
             <div style="margin-top:0.75rem;">
-                <form method="POST" action="{{ route('settings.sipcaller.refresh_robot') }}" style="display:inline;" onsubmit="return confirm(@js(__('app.robot_refresh_confirm')));">
+                <form method="POST" action="{{ route('settings.sipcaller.refresh_robot') }}" style="display:inline;">
                     @csrf
                     <input type="hidden" name="bx_ctx" value="{{ $baseParams['bx_ctx'] ?? '' }}">
                     <button type="submit" class="btn btn-secondary">

@@ -104,7 +104,9 @@ return [
     'robot_hint_campaign_line' => ':name: order = :vars',
     'robot_hint_no_vars' => '(no variables)',
     'robot_refresh_button' => 'Refresh robot',
-    'robot_refresh_confirm' => 'The robot campaign list in Bitrix24 will be updated with the current SipCaller campaigns. Continue?',
+    'dispatch_missing_fields' => 'Not sent: the robot is missing :fields.',
+    'dispatch_field_phone_number' => 'phone',
+    'dispatch_field_campaign_id' => 'campaign',
     'robot_refresh_ok' => 'Robot updated with the current SipCaller campaigns. Reload the automation screen in Bitrix24.',
     'robot_refresh_failed' => 'Could not update the robot in Bitrix24: :message. If it is an access or expired token error, reinstall the app in the portal.',
 ];

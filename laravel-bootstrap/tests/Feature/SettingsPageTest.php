@@ -154,4 +154,15 @@ class SettingsPageTest extends TestCase
         $this->assertNotFalse($refresh);
         $this->assertGreaterThan($saveEnd, $refresh);
     }
+
+    public function test_refresh_robot_submits_without_a_browser_dialog(): void
+    {
+        // Bitrix24 bloquea confirm() en su iframe: devolvía "cancelar" y el formulario nunca se enviaba.
+        $html = $this->get('/settings/sipcaller?bx_ctx='.urlencode($this->ctx($this->portal())))->getContent();
+
+        $start = strpos($html, route('settings.sipcaller.refresh_robot'));
+        $form = substr($html, (int) strrpos(substr($html, 0, (int) $start), '<form'), 600);
+
+        $this->assertStringNotContainsString('confirm(', $form);
+    }
 }
