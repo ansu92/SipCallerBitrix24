@@ -10,10 +10,13 @@ use App\Services\Integration\ProcessSipCallerWebhookService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\Response;
 
 class SipCallerWebhookController extends Controller
 {
+    public const LAST_REJECTED_KEY = 'sipcaller:webhook:last_rejected';
+
     public function __construct(
         private readonly ProcessSipCallerWebhookService $webhookService,
     ) {}
@@ -41,6 +44,16 @@ class SipCallerWebhookController extends Controller
 
         if ($signature === null) {
             logger()->warning('SipCaller webhook rejected: signature does not match', $this->diagnostics($request, $payload, count($candidates)));
+            // Se guarda el último rechazo (cuerpo y cabecera de firma, nunca el secreto) para poder
+            // comprobar el esquema de firma después sin pedir otra llamada de prueba.
+            Cache::put(self::LAST_REJECTED_KEY, [
+                'received_at' => now()->toIso8601String(),
+                'headers' => array_map(
+                    fn (array $values): string => (string) ($values[0] ?? ''),
+                    array_diff_key($request->headers->all(), array_flip(['cookie', 'authorization'])),
+                ),
+                'body' => mb_substr((string) $request->getContent(), 0, 65535),
+            ], now()->addDay());
             abort(Response::HTTP_UNAUTHORIZED, 'Invalid SipCaller webhook signature.');
         }
 
