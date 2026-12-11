@@ -12,14 +12,14 @@ LOG="$HOME/sipcaller-deploy.log"
 exec > >(tee -a "$LOG") 2>&1
 echo "=== Deploy $(date '+%Y-%m-%d %H:%M:%S') -> $DEST ==="
 
-# --- PHP >= 8.3 ---
+# --- PHP >= 8.4 (lo exige composer.json) ---
 PHP_BIN=""
-for c in /opt/alt/php85/usr/bin/php /opt/alt/php84/usr/bin/php /opt/alt/php83/usr/bin/php /usr/local/bin/php "$(command -v php || true)"; do
-  if [ -n "$c" ] && [ -x "$c" ] && "$c" -r 'exit(version_compare(PHP_VERSION,"8.3.0",">=")?0:1);' 2>/dev/null; then
+for c in /opt/alt/php85/usr/bin/php /opt/alt/php84/usr/bin/php /usr/local/bin/php "$(command -v php || true)"; do
+  if [ -n "$c" ] && [ -x "$c" ] && "$c" -r 'exit(version_compare(PHP_VERSION,"8.4.0",">=")?0:1);' 2>/dev/null; then
     PHP_BIN="$c"; break
   fi
 done
-[ -n "$PHP_BIN" ] || { echo "ERROR: no encontré PHP >= 8.3"; exit 1; }
+[ -n "$PHP_BIN" ] || { echo "ERROR: no encontré PHP >= 8.4"; exit 1; }
 echo "PHP: $PHP_BIN ($("$PHP_BIN" -r 'echo PHP_VERSION;'))"
 
 # --- Composer ---
