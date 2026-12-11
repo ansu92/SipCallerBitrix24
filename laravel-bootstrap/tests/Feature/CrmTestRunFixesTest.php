@@ -230,4 +230,17 @@ class CrmTestRunFixesTest extends TestCase
         $this->assertStringStartsWith('t=', $kept['headers']['sip-caller-signature']);
         $this->assertStringNotContainsString(self::SECRET, json_encode($kept));
     }
+
+    public function test_a_hex_secret_is_also_accepted_when_sipcaller_uses_its_raw_bytes(): void
+    {
+        $hex = str_repeat('ab12', 10);
+        $this->account->forceFill(['webhook_secret' => $hex])->save();
+        $t = (string) time();
+
+        $bytes = 't='.$t.',v1='.hash_hmac('sha256', $t.'.'.$this->v2Body(), (string) hex2bin($hex));
+        $this->sendV2($bytes)->assertOk();
+
+        $plain = 't='.$t.',v1='.hash_hmac('sha256', $t.'.'.$this->v2Body(), $hex);
+        $this->sendV2($plain)->assertOk();
+    }
 }

@@ -151,21 +151,39 @@ class SipCallerWebhookController extends Controller
             return false;
         }
 
-        $keys = [$secret];
-        if (str_starts_with($secret, 'whsec_')) {
-            $keys[] = (string) base64_decode(substr($secret, 6), true);
-        }
-
-        foreach ($keys as $key) {
-            $expected = hash_hmac('sha256', $timestamp.'.'.$rawBody, $key);
-            foreach ($signatures as $signature) {
-                if (hash_equals($expected, $signature)) {
-                    return true;
+        foreach ($this->secretKeys($secret) as $key) {
+            // "t.cuerpo" es el esquema habitual (Stripe); también "tcuerpo" y solo el cuerpo.
+            foreach ([$timestamp.'.'.$rawBody, $timestamp.$rawBody, $rawBody] as $content) {
+                $expected = hash_hmac('sha256', $content, $key);
+                foreach ($signatures as $signature) {
+                    if (hash_equals($expected, $signature)) {
+                        return true;
+                    }
                 }
             }
         }
 
         return false;
+    }
+
+    /**
+     * El secreto tal cual y, si lo parece, decodificado: "whsec_<base64>", hex o base64.
+     *
+     * @return list<string>
+     */
+    private function secretKeys(string $secret): array
+    {
+        $keys = [$secret];
+
+        if (str_starts_with($secret, 'whsec_')) {
+            $keys[] = (string) base64_decode(substr($secret, 6), true);
+        } elseif (strlen($secret) % 2 === 0 && ctype_xdigit($secret)) {
+            $keys[] = (string) hex2bin($secret);
+        } elseif (preg_match('/^[A-Za-z0-9+\/]+={0,2}$/', $secret) === 1 && strlen($secret) % 4 === 0) {
+            $keys[] = (string) base64_decode($secret, true);
+        }
+
+        return array_values(array_unique(array_filter($keys, fn (string $key): bool => $key !== '')));
     }
 
     /** @return list<string> */
