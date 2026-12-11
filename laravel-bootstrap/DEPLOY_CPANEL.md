@@ -202,6 +202,7 @@ Si la app da 404 dentro de Bitrix24, revisa que:
 3. Añade al `.env` (ver `.env.example`):
    - `SIPCALLER_WEBHOOK_SECRET=` un valor largo y aleatorio, y configura **el mismo** en SipCaller
      (o un secreto por cuenta en el panel). Sin secreto, todos los webhooks responden 401.
+   - `SIPCALLER_CRM_WRITEBACK=true` al terminar cada llamada escribe el resultado en el lead/negocio enviado: crea campos «SipCaller: …» y añade un comentario con el resumen y la transcripción.
    - `SIPCALLER_WEBHOOK_CRM_FIELDS=` campos del CRM que el webhook puede escribir (vacío = ninguno).
    - Opcionales: `BITRIX24_PORTAL_DOMAIN_PATTERN` (portales con dominio propio),
      `BITRIX24_FRAME_ANCESTOR_DOMAINS`, límites `*_RATE_LIMIT_*`.
