@@ -121,7 +121,12 @@
                                 <td>{{ $dispatch->phone_number }}</td>
                                 <td>{{ $dispatch->contact_name ?: __('app.not_available') }}</td>
                                 <td>{{ $entityLabel((int) $dispatch->bitrix_entity_type_id, (int) $dispatch->bitrix_entity_id) }}</td>
-                                <td><span class="badge {{ $dispatchBadgeClass((string) ($dispatch->status ?? 'pending')) }}">{{ $dispatch->status ?? 'pending' }}</span></td>
+                                <td>
+                                    <span class="badge {{ $dispatchBadgeClass((string) ($dispatch->status ?? 'pending')) }}">{{ $dispatch->status ?? 'pending' }}</span>
+                                    @if ($dispatch->status === 'failed' && ! empty($dispatch->response_payload['error']))
+                                        <div class="muted" style="font-size:0.8rem; margin-top:0.25rem;">{{ $dispatch->response_payload['error'] }}</div>
+                                    @endif
+                                </td>
                                 <td class="muted">{{ $dispatch->created_at?->format('Y-m-d H:i:s') ?? '-' }}</td>
                             </tr>
                         @endforeach

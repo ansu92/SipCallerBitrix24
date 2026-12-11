@@ -37,6 +37,11 @@ class DispatchContactToCampaignService
      * Añade el número a la campaña. Si SipCaller falla, el envío queda en "failed"
      * (antes se quedaba en "pending" para siempre, auditoría B3) y se relanza la excepción.
      */
+    public function fail(CampaignDispatch $dispatch, string $reason): CampaignDispatch
+    {
+        return $this->dispatchRepository->markFailed($dispatch, $reason);
+    }
+
     public function send(CampaignDispatch $dispatch): CampaignDispatch
     {
         $account = $dispatch->sipCallerAccount;
