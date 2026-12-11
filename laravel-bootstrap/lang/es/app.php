@@ -118,6 +118,8 @@ return [
     'robot_hint_no_campaigns' => 'no se pudieron leer campañas activas de SipCaller; revisa la conexión y pulsa «Refrescar robot».',
     'robot_hint_campaign_line' => ':name: orden = :vars',
     'robot_hint_no_vars' => '(sin variables)',
+    'robot_refresh_button' => 'Refrescar robot',
+    'robot_refresh_confirm' => 'Se actualizará la lista de campañas del robot en Bitrix24 con las campañas actuales de SipCaller. ¿Continuar?',
     'robot_refresh_ok' => 'Robot actualizado con las campañas actuales de SipCaller. Recarga la pantalla de automatizaciones en Bitrix24.',
     'robot_refresh_failed' => 'No se pudo actualizar el robot en Bitrix24: :message. Si el error es de acceso o de token caducado, reinstala la aplicación en el portal.',
 ];

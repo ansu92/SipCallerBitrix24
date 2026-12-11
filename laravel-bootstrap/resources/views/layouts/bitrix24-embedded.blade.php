@@ -27,6 +27,8 @@
             .content-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
             .status-chip { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; padding: 0.35rem 0.7rem; border-radius: 9999px; background: #ecfeff; color: #0e7490; border: 1px solid #a5f3fc; }
             .status-chip.good { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
+            .status-chip.warn { background: #fffbeb; color: #92400e; border-color: #fde68a; }
+            .status-chip::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 9999px; background: currentColor; flex: none; }
             .card { background: #ffffff; border: 1px solid #e5e7eb; border-radius: 1rem; padding: 1.25rem 1.25rem 1.35rem; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04); }
             .grid-cards { display: grid; grid-template-columns: repeat(12, 1fr); gap: 1rem; }
             .col-8 { grid-column: span 8 / span 8; }
@@ -64,6 +66,8 @@
             .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; }
             .divider { height: 1px; background: #e5e7eb; margin: 1rem 0; }
             ul.clean { list-style: none; padding: 0; margin: 0; }
+            ul.marked li { position: relative; padding-left: 1rem; }
+            ul.marked li::before { content: ""; position: absolute; left: 0; top: 0.6em; width: 0.375rem; height: 0.375rem; border-radius: 9999px; background: #94a3b8; }
             @media (max-width: 980px) {
                 .app-shell { grid-template-columns: 1fr; }
                 .sidebar { border-right: 0; border-bottom: 1px solid #e5e7eb; }
@@ -86,19 +90,19 @@
                 <nav>
                     <a class="nav-item {{ request()->routeIs('dashboard') ? 'active' : '' }}"
                        href="{{ bxRoute('dashboard', [], $baseParams) }}">
-                        🏠 {{ __('app.menu_dashboard') }}
+                        {{ __('app.menu_dashboard') }}
                     </a>
                     <a class="nav-item {{ request()->routeIs('settings.sipcaller.edit') ? 'active' : '' }}"
                        href="{{ bxRoute('settings.sipcaller.edit', [], $baseParams) }}">
-                        🔌 {{ __('app.menu_settings') }}
+                        {{ __('app.menu_settings') }}
                     </a>
                     <a class="nav-item {{ request()->routeIs('app.status') ? 'active' : '' }}"
                        href="{{ bxRoute('app.status', [], $baseParams) }}">
-                        📊 {{ __('app.menu_status') }}
+                        {{ __('app.menu_status') }}
                     </a>
                     <a class="nav-item {{ request()->routeIs('bitrix24.placement.robot') ? 'active' : '' }}"
                        href="{{ bxRoute('bitrix24.placement.robot', [], $baseParams) }}">
-                        🤖 {{ __('app.menu_robot_placement') }}
+                        {{ __('app.menu_robot_placement') }}
                     </a>
                 </nav>
 
