@@ -14,6 +14,12 @@ enum CrmEntityType: int
     case Contact = 3;
     case Company = 4;
 
+    /** Nombre en los métodos REST clásicos: crm.lead.update, crm.deal.userfield.add... */
+    public function apiName(): string
+    {
+        return strtolower($this->name);
+    }
+
     /**
      * Tipo a partir del document_id que envía bizproc, p. ej. "CCrmDocumentLead".
      * Devuelve null si no se reconoce: antes se suponía Lead sin avisar (auditoría H5).

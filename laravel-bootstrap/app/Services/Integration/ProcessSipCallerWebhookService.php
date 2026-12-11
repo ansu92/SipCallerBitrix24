@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Integration;
 
+use App\Jobs\WriteCallResultToCrm;
 use App\Models\CampaignDispatch;
 use App\Models\SipCallerAccount;
 use App\Models\WebhookReceipt;
@@ -23,12 +24,26 @@ class ProcessSipCallerWebhookService
 
     public function process(array $payload, ?string $signature, ?SipCallerAccount $account = null): WebhookReceipt
     {
+        // SipCaller puede reenviar el mismo evento: se procesa una sola vez (sin comentarios repetidos en el CRM).
+        $eventId = (string) (Arr::get($payload, 'eventId') ?? Arr::get($payload, 'id') ?? '');
+        if ($eventId !== '') {
+            $previous = WebhookReceipt::query()
+                ->where('source', 'sipcaller')
+                ->where('external_event_id', $eventId)
+                ->where('status', 'processed')
+                ->latest('id')
+                ->first();
+            if ($previous instanceof WebhookReceipt) {
+                return $previous;
+            }
+        }
+
         $dispatch = $this->resolveDispatch($payload, $account);
         $receipt = WebhookReceipt::query()->create([
             'portal_id' => $account->portal_id ?? $dispatch->portal_id ?? null,
             'sipcaller_account_id' => $account->id ?? $dispatch->sipcaller_account_id ?? null,
             'source' => 'sipcaller',
-            'external_event_id' => (string) (Arr::get($payload, 'eventId') ?? Arr::get($payload, 'id') ?? ''),
+            'external_event_id' => $eventId,
             // Con firma "en claro" la cabecera ES el secreto: se guarda solo una huella.
             'signature' => $signature !== null && $signature !== '' ? 'sha256:'.substr(hash('sha256', $signature), 0, 16) : null,
             'status' => 'received',
@@ -37,9 +52,12 @@ class ProcessSipCallerWebhookService
         ]);
 
         if ($dispatch instanceof CampaignDispatch) {
-            $status = (string) ($this->first($payload, ['outcome', 'status', 'data.callDetails.outcome', 'data.callDetails.status', 'data.outcome']) ?? 'processed');
+            $status = (string) ($this->first($payload, ['outcome', 'status', 'data.callDetails.outcome', 'data.callDetails.ringResult', 'data.callDetails.status', 'data.outcome']) ?? 'processed');
             $dispatch = $this->dispatchRepository->markCompleted($dispatch, $status, $payload);
             $this->updateBitrixEntity($dispatch, $payload);
+            if (config('sipcaller.crm_writeback', true) && CallResult::fromPayload($payload) !== null) {
+                WriteCallResultToCrm::dispatch($dispatch, $payload);
+            }
             $receipt->forceFill(['status' => 'processed'])->save();
         }
 

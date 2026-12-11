@@ -34,6 +34,8 @@ class CrmTestRunFixesTest extends TestCase
         parent::setUp();
 
         config(['sipcaller.webhook_secret' => null, 'sipcaller.webhook_crm_fields' => [], 'queue.default' => 'sync']);
+        // Los webhooks v2 escriben el resultado en Bitrix24 (se prueba en CallResultWriteBackTest).
+        Http::fake(['*' => Http::response(['result' => []])]);
 
         $this->portal = Portal::query()->forceCreate([
             'member_id' => 'member-acme',
