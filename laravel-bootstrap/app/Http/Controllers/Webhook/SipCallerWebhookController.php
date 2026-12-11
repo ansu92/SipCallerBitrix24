@@ -10,10 +10,13 @@ use App\Services\Integration\ProcessSipCallerWebhookService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\Response;
 
 class SipCallerWebhookController extends Controller
 {
+    public const LAST_REJECTED_KEY = 'sipcaller:webhook:last_rejected';
+
     public function __construct(
         private readonly ProcessSipCallerWebhookService $webhookService,
     ) {}
@@ -41,6 +44,16 @@ class SipCallerWebhookController extends Controller
 
         if ($signature === null) {
             logger()->warning('SipCaller webhook rejected: signature does not match', $this->diagnostics($request, $payload, count($candidates)));
+            // Se guarda el último rechazo (cuerpo y cabecera de firma, nunca el secreto) para poder
+            // comprobar el esquema de firma después sin pedir otra llamada de prueba.
+            Cache::put(self::LAST_REJECTED_KEY, [
+                'received_at' => now()->toIso8601String(),
+                'headers' => array_map(
+                    fn (array $values): string => (string) ($values[0] ?? ''),
+                    array_diff_key($request->headers->all(), array_flip(['cookie', 'authorization'])),
+                ),
+                'body' => mb_substr((string) $request->getContent(), 0, 65535),
+            ], now()->addDay());
             abort(Response::HTTP_UNAUTHORIZED, 'Invalid SipCaller webhook signature.');
         }
 
@@ -138,21 +151,39 @@ class SipCallerWebhookController extends Controller
             return false;
         }
 
-        $keys = [$secret];
-        if (str_starts_with($secret, 'whsec_')) {
-            $keys[] = (string) base64_decode(substr($secret, 6), true);
-        }
-
-        foreach ($keys as $key) {
-            $expected = hash_hmac('sha256', $timestamp.'.'.$rawBody, $key);
-            foreach ($signatures as $signature) {
-                if (hash_equals($expected, $signature)) {
-                    return true;
+        foreach ($this->secretKeys($secret) as $key) {
+            // "t.cuerpo" es el esquema habitual (Stripe); también "tcuerpo" y solo el cuerpo.
+            foreach ([$timestamp.'.'.$rawBody, $timestamp.$rawBody, $rawBody] as $content) {
+                $expected = hash_hmac('sha256', $content, $key);
+                foreach ($signatures as $signature) {
+                    if (hash_equals($expected, $signature)) {
+                        return true;
+                    }
                 }
             }
         }
 
         return false;
+    }
+
+    /**
+     * El secreto tal cual y, si lo parece, decodificado: "whsec_<base64>", hex o base64.
+     *
+     * @return list<string>
+     */
+    private function secretKeys(string $secret): array
+    {
+        $keys = [$secret];
+
+        if (str_starts_with($secret, 'whsec_')) {
+            $keys[] = (string) base64_decode(substr($secret, 6), true);
+        } elseif (strlen($secret) % 2 === 0 && ctype_xdigit($secret)) {
+            $keys[] = (string) hex2bin($secret);
+        } elseif (preg_match('/^[A-Za-z0-9+\/]+={0,2}$/', $secret) === 1 && strlen($secret) % 4 === 0) {
+            $keys[] = (string) base64_decode($secret, true);
+        }
+
+        return array_values(array_unique(array_filter($keys, fn (string $key): bool => $key !== '')));
     }
 
     /** @return list<string> */

@@ -165,4 +165,20 @@ class SettingsPageTest extends TestCase
 
         $this->assertStringNotContainsString('confirm(', $form);
     }
+
+    public function test_a_pasted_block_of_text_is_not_accepted_as_webhook_secret(): void
+    {
+        $portal = $this->portal();
+        $portal->sipCallerAccounts()->create(['account_id' => 'acc-1', 'api_key_token' => 'k', 'webhook_secret' => 'old', 'is_active' => true]);
+
+        foreach (['{"secret_source":"env", "headers": {...}}', str_repeat('a', 256)] as $bad) {
+            $this->post('/settings/sipcaller', [
+                'bx_ctx' => $this->ctx($portal),
+                'account_id' => 'acc-1',
+                'webhook_secret' => $bad,
+            ])->assertSessionHasErrors('webhook_secret');
+        }
+
+        $this->assertSame('old', $portal->activeSipCallerAccount()->first()->webhook_secret);
+    }
 }

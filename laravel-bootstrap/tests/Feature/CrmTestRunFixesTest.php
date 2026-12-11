@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Webhook\SipCallerWebhookController;
 use App\Models\CampaignDispatch;
 use App\Models\Portal;
 use App\Models\SipCallerAccount;
 use App\Models\WebhookReceipt;
 use App\Services\Portal\EmbeddedPortalContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Tests\TestCase;
@@ -216,5 +218,29 @@ class CrmTestRunFixesTest extends TestCase
         $this->get('/app/status?bx_ctx='.urlencode($ctx))
             ->assertOk()
             ->assertSee('falta teléfono en el robot', false);
+    }
+
+    public function test_the_last_rejected_webhook_is_kept_without_secrets_for_later_analysis(): void
+    {
+        $this->sendV2($this->sipCallerSignature('secreto-equivocado'))->assertUnauthorized();
+
+        $kept = Cache::get(SipCallerWebhookController::LAST_REJECTED_KEY);
+
+        $this->assertSame($this->v2Body(), $kept['body']);
+        $this->assertStringStartsWith('t=', $kept['headers']['sip-caller-signature']);
+        $this->assertStringNotContainsString(self::SECRET, json_encode($kept));
+    }
+
+    public function test_a_hex_secret_is_also_accepted_when_sipcaller_uses_its_raw_bytes(): void
+    {
+        $hex = str_repeat('ab12', 10);
+        $this->account->forceFill(['webhook_secret' => $hex])->save();
+        $t = (string) time();
+
+        $bytes = 't='.$t.',v1='.hash_hmac('sha256', $t.'.'.$this->v2Body(), (string) hex2bin($hex));
+        $this->sendV2($bytes)->assertOk();
+
+        $plain = 't='.$t.',v1='.hash_hmac('sha256', $t.'.'.$this->v2Body(), $hex);
+        $this->sendV2($plain)->assertOk();
     }
 }

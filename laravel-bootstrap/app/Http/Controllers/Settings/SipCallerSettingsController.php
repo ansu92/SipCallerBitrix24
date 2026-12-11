@@ -64,11 +64,16 @@ class SipCallerSettingsController extends Controller
 
         $current = $portal->activeSipCallerAccount;
 
-        $data = $request->validate([
+        $data = $request->validate(rules: [
             'account_id' => ['required', 'string'],
             // Vacío = mantener la clave guardada (la vista ya no la reenvía al navegador).
             'api_key_token' => [$current === null ? 'required' : 'nullable', 'string'],
-            'webhook_secret' => ['nullable', 'string'],
+            // Un secreto real no tiene espacios ni saltos de línea: así se evita guardar por error
+            // un bloque de texto pegado (pasó en producción y todas las firmas fallaban).
+            'webhook_secret' => ['nullable', 'string', 'max:255', 'regex:/^\S+$/'],
+        ], messages: [
+            'webhook_secret.max' => __('app.webhook_secret_invalid'),
+            'webhook_secret.regex' => __('app.webhook_secret_invalid'),
         ]);
 
         $sameAccount = $current !== null && $current->account_id === $data['account_id'];
