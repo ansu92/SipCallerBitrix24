@@ -21,17 +21,10 @@
             <h1 class="text-2xl font-semibold text-slate-900" style="margin:0;">{{ __('app.dashboard_title') }}</h1>
             <p class="muted" style="margin-top:0.35rem;">{{ __('app.dashboard_description') }}</p>
         </div>
-        <div class="status-chip {{ $portalSummary['installed'] ? 'good' : 'warn' }}">
-            @if ($portalSummary['installed'])
-                {{ __('app.portal_detected') }}
-            @else
-                {{ __('app.portal_missing') }}
-            @endif
-        </div>
     </div>
 
     <div class="grid-cards" style="margin-bottom:1rem;">
-        <div class="card col-8">
+        <div class="card col-12">
             <h2 style="margin:0 0 0.85rem; font-size:1.05rem;">{{ __('app.configuration_status_title') }}</h2>
             <ul class="clean stack-sm">
                 <li>
@@ -67,29 +60,10 @@
                 </a>
             </div>
         </div>
-
-        <div class="card col-4">
-            <h2 style="margin:0 0 0.85rem; font-size:1.05rem;">{{ __('app.embedded_howto_title') }}</h2>
-            <ol style="margin:0; padding-left:1.1rem;" class="stack-sm muted">
-                <li>{{ __('app.embedded_howto_line1') }}</li>
-                <li>{{ __('app.embedded_howto_line2') }}</li>
-                <li>{{ __('app.embedded_howto_line3') }}</li>
-            </ol>
-        </div>
     </div>
 
     <div class="grid-cards" style="margin-bottom:1rem;">
-        <div class="card col-6">
-            <h2 style="margin:0 0 0.85rem; font-size:1.05rem;">{{ __('app.mvp_scope') }}</h2>
-            <ul class="clean marked stack-sm muted">
-                <li> {{ __('app.scope_installation') }}</li>
-                <li>{{ __('app.scope_robot') }}</li>
-                <li>{{ __('app.scope_webhook') }}</li>
-                <li>{{ __('app.scope_multilingual') }}</li>
-            </ul>
-        </div>
-
-        <div class="card col-6">
+        <div class="card col-12">
             <h2 style="margin:0 0 0.85rem; font-size:1.05rem;">{{ __('app.available_endpoints') }}</h2>
             <ul class="clean stack-sm">
                 @foreach ($endpoints as $label => $endpoint)
@@ -102,15 +76,5 @@
                 @endforeach
             </ul>
         </div>
-    </div>
-
-    <div class="card">
-        <h2 style="margin:0 0 0.85rem; font-size:1.05rem;">{{ __('app.next_steps_title') }}</h2>
-        <ol style="margin:0; padding-left:1.1rem;" class="stack-sm muted">
-            <li>{{ __('app.next_step_env') }}</li>
-            <li>{{ __('app.next_step_migrate') }}</li>
-            <li>{{ __('app.next_step_credentials') }}</li>
-            <li>{{ __('app.next_step_fields') }}</li>
-        </ol>
     </div>
 @endsection

@@ -72,7 +72,7 @@
     </div>
 
     <div class="grid-cards" style="margin-bottom: 1rem;">
-        <div class="card col-6">
+        <div class="card col-12">
             <h2 style="margin:0 0 0.75rem; font-size:1.05rem;">{{ __('app.status_summary_title') }}</h2>
             <ul class="clean stack-sm">
                 <li>
@@ -92,15 +92,6 @@
                     @endif
                 </li>
             </ul>
-        </div>
-
-        <div class="card col-6">
-            <h2 style="margin:0 0 0.75rem; font-size:1.05rem;">{{ __('app.embedded_howto_title') }}</h2>
-            <ol style="margin:0; padding-left:1.1rem;" class="stack-sm muted">
-                <li>{{ __('app.embedded_howto_line1') }}</li>
-                <li>{{ __('app.embedded_howto_line2') }}</li>
-                <li>{{ __('app.embedded_howto_line3') }}</li>
-            </ol>
         </div>
     </div>
 
