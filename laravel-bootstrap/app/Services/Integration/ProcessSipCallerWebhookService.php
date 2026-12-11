@@ -37,7 +37,7 @@ class ProcessSipCallerWebhookService
         ]);
 
         if ($dispatch instanceof CampaignDispatch) {
-            $status = (string) (Arr::get($payload, 'outcome') ?? Arr::get($payload, 'status') ?? 'processed');
+            $status = (string) ($this->first($payload, ['outcome', 'status', 'data.callDetails.outcome', 'data.callDetails.status', 'data.outcome']) ?? 'processed');
             $dispatch = $this->dispatchRepository->markCompleted($dispatch, $status, $payload);
             $this->updateBitrixEntity($dispatch, $payload);
             $receipt->forceFill(['status' => 'processed'])->save();
@@ -48,8 +48,13 @@ class ProcessSipCallerWebhookService
 
     private function resolveDispatch(array $payload, ?SipCallerAccount $account): ?CampaignDispatch
     {
-        $campaignId = (string) (Arr::get($payload, 'campaignId') ?? Arr::get($payload, 'campaign.id') ?? '');
-        $phoneNumber = (string) (Arr::get($payload, 'number') ?? Arr::get($payload, 'phoneNumber') ?? '');
+        // Formato antiguo (plano) y v2 de SipCaller: {type, data: {customer, campaign, callDetails}}.
+        $campaignId = (string) ($this->first($payload, ['campaignId', 'campaign.id', 'data.campaign.id', 'data.campaignId']) ?? '');
+        $phoneNumber = (string) ($this->first($payload, [
+            'number', 'phoneNumber',
+            'data.customer.number', 'data.customer.phoneNumber', 'data.customer.phone',
+            'data.callDetails.number', 'data.callDetails.to', 'data.number',
+        ]) ?? '');
 
         if ($campaignId === '' || $phoneNumber === '') {
             return null;
@@ -98,5 +103,22 @@ class ProcessSipCallerWebhookService
             $dispatch->bitrix_entity_id,
             $fields,
         );
+    }
+
+    /**
+     * Primer valor escalar no vacío entre varias rutas posibles.
+     *
+     * @param  list<string>  $paths
+     */
+    private function first(array $payload, array $paths): ?string
+    {
+        foreach ($paths as $path) {
+            $value = Arr::get($payload, $path);
+            if (is_scalar($value) && (string) $value !== '') {
+                return (string) $value;
+            }
+        }
+
+        return null;
     }
 }
