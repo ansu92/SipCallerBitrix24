@@ -28,6 +28,7 @@ class EmbeddedStatusController extends Controller
                 'bitrix_entity_type_id',
                 'bitrix_entity_id',
                 'status',
+                'response_payload',
                 'created_at',
                 'processed_at',
             ]) ?? collect();

@@ -21,19 +21,26 @@ class SipCallerWebhookController extends Controller
     public function handle(Request $request): JsonResponse
     {
         $payload = $request->all();
-        $account = $this->resolveAccount($payload);
-        $expectedSecret = (string) ($account?->webhook_secret ?: config('sipcaller.webhook_secret'));
+        $candidates = $this->secretCandidates($payload);
 
         // Sin secreto configurado se rechaza todo (antes se aceptaba cualquier petición).
-        if ($expectedSecret === '') {
-            logger()->warning('SipCaller webhook rejected: no webhook secret configured', ['account_id' => $account?->id]);
+        if ($candidates === []) {
+            logger()->warning('SipCaller webhook rejected: no webhook secret configured');
             abort(Response::HTTP_UNAUTHORIZED, 'SipCaller webhook secret is not configured.');
         }
 
-        $signature = $this->matchingSignature($request, $expectedSecret);
+        $account = null;
+        $signature = null;
+        foreach ($candidates as [$candidateAccount, $secret]) {
+            $signature = $this->matchingSignature($request, $secret);
+            if ($signature !== null) {
+                $account = $candidateAccount;
+                break;
+            }
+        }
 
         if ($signature === null) {
-            logger()->warning('SipCaller webhook rejected: signature does not match', $this->diagnostics($request, $payload, $account));
+            logger()->warning('SipCaller webhook rejected: signature does not match', $this->diagnostics($request, $payload, count($candidates)));
             abort(Response::HTTP_UNAUTHORIZED, 'Invalid SipCaller webhook signature.');
         }
 
@@ -70,6 +77,7 @@ class SipCallerWebhookController extends Controller
             $candidate = str_starts_with(strtolower($value), 'sha256=') ? substr($value, 7) : $value;
 
             if (hash_equals($secret, $value)
+                || $this->timestampedSignatureMatches($value, $secret, $rawBody)
                 || hash_equals(bin2hex($hmac), strtolower($candidate))
                 || hash_equals(base64_encode($hmac), $candidate)) {
                 return $value;
@@ -79,11 +87,80 @@ class SipCallerWebhookController extends Controller
         return $this->standardWebhookSignature($request, $secret, $rawBody);
     }
 
+    /**
+     * Secretos con los que puede venir firmada la petición, con la cuenta a la que pertenecen.
+     * Los webhooks v2 de SipCaller no traen el id de cuenta, así que la cuenta se identifica
+     * por el secreto que valida la firma. Si el cuerpo sí nombra una cuenta con secreto
+     * propio, solo vale ese.
+     *
+     * @return list<array{0: ?SipCallerAccount, 1: string}>
+     */
+    private function secretCandidates(array $payload): array
+    {
+        $named = $this->resolveAccount($payload);
+        if ($named !== null && (string) $named->webhook_secret !== '') {
+            return [[$named, (string) $named->webhook_secret]];
+        }
+
+        $candidates = [];
+        foreach (SipCallerAccount::query()->where('is_active', true)->get() as $account) {
+            if ((string) $account->webhook_secret !== '') {
+                $candidates[] = [$account, (string) $account->webhook_secret];
+            }
+        }
+
+        $global = (string) config('sipcaller.webhook_secret');
+        if ($global !== '') {
+            $candidates[] = [$named, $global];
+        }
+
+        return $candidates;
+    }
+
+    /**
+     * Firma con marca de tiempo, como la de SipCaller: "t=<unix>,v1=<hex HMAC-SHA256 de "t.cuerpo">".
+     * Se rechaza si la marca tiene más de 5 minutos (evita reenviar peticiones capturadas).
+     */
+    private function timestampedSignatureMatches(string $value, string $secret, string $rawBody): bool
+    {
+        $timestamp = null;
+        $signatures = [];
+        foreach (explode(',', $value) as $part) {
+            [$key, $item] = array_pad(explode('=', trim($part), 2), 2, '');
+            if ($key === 't' && ctype_digit($item)) {
+                $timestamp = $item;
+            } elseif ($key === 'v1' && $item !== '') {
+                $signatures[] = strtolower($item);
+            }
+        }
+
+        if ($timestamp === null || $signatures === [] || abs(time() - (int) $timestamp) > 300) {
+            return false;
+        }
+
+        $keys = [$secret];
+        if (str_starts_with($secret, 'whsec_')) {
+            $keys[] = (string) base64_decode(substr($secret, 6), true);
+        }
+
+        foreach ($keys as $key) {
+            $expected = hash_hmac('sha256', $timestamp.'.'.$rawBody, $key);
+            foreach ($signatures as $signature) {
+                if (hash_equals($expected, $signature)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     /** @return list<string> */
     private function signatureHeaders(): array
     {
         return array_values(array_unique(array_filter([
             (string) config('sipcaller.webhook_signature_header'),
+            'Sip-Caller-Signature',
             'X-SipCaller-Signature',
             'X-Signature',
             'X-Webhook-Signature',
@@ -123,7 +200,7 @@ class SipCallerWebhookController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function diagnostics(Request $request, array $payload, ?SipCallerAccount $account): array
+    private function diagnostics(Request $request, array $payload, int $candidates): array
     {
         $headers = [];
         foreach ($request->headers->all() as $name => $values) {
@@ -136,10 +213,7 @@ class SipCallerWebhookController extends Controller
                 : mb_substr($value, 0, 80);
         }
 
-        $shape = [];
-        foreach ($payload as $key => $value) {
-            $shape[$key] = is_array($value) ? 'array('.implode(',', array_slice(array_map('strval', array_keys($value)), 0, 15)).')' : get_debug_type($value);
-        }
+        $shape = $this->shape($payload, 3);
 
         $event = [];
         foreach (['event', 'eventType', 'type', 'version', 'status', 'outcome', 'ringResult'] as $key) {
@@ -149,12 +223,34 @@ class SipCallerWebhookController extends Controller
         }
 
         return [
-            'account_id' => $account?->id,
-            'secret_source' => $account?->webhook_secret ? 'account' : 'env',
+            'secrets_tried' => $candidates,
             'headers' => $headers,
             'payload_shape' => $shape,
             'event' => $event,
         ];
+    }
+
+    /**
+     * Claves y tipos (sin valores) hasta la profundidad indicada.
+     *
+     * @return array<string, mixed>|string
+     */
+    private function shape(mixed $value, int $depth): array|string
+    {
+        if (! is_array($value)) {
+            return get_debug_type($value);
+        }
+
+        if ($depth <= 0) {
+            return 'array('.implode(',', array_slice(array_map('strval', array_keys($value)), 0, 15)).')';
+        }
+
+        $out = [];
+        foreach (array_slice($value, 0, 25, true) as $key => $item) {
+            $out[(string) $key] = $this->shape($item, $depth - 1);
+        }
+
+        return $out;
     }
 
     private function charset(string $value): string
