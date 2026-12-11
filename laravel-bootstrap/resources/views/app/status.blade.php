@@ -66,7 +66,7 @@
         </div>
         <div>
             <a href="{{ bxRoute('settings.sipcaller.edit', [], $baseParams) }}" class="btn btn-primary">
-                🔌 {{ __('app.go_to_settings_button') }}
+                {{ __('app.go_to_settings_button') }}
             </a>
         </div>
     </div>

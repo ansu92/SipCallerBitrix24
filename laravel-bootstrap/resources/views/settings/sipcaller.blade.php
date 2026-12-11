@@ -28,7 +28,7 @@
         </div>
         <div>
             <a class="btn btn-ghost" href="{{ bxRoute('app.status', [], $baseParams) }}">
-                📊 {{ __('app.menu_status') }}
+                {{ __('app.menu_status') }}
             </a>
         </div>
     </div>
@@ -68,25 +68,25 @@
 
                 <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
                     <button type="submit" class="btn btn-primary">
-                        💾 {{ __('app.save_settings') }}
+                        {{ __('app.save_settings') }}
                     </button>
                     <a class="btn btn-secondary"
                        href="{{ bxRoute('settings.sipcaller.edit', ['load_campaigns' => 1], $baseParams) }}">
-                        📋 {{ __('app.load_campaigns') }}
+                        {{ __('app.load_campaigns') }}
                     </a>
                     <a class="btn btn-ghost" href="{{ bxRoute('dashboard', [], $baseParams) }}">
-                        🏠 {{ __('app.go_home_button') }}
+                        {{ __('app.go_home_button') }}
                     </a>
                 </div>
             </form>
 
             {{-- Formulario aparte: antes estaba anidado en el de guardar y su botón enviaba ese. --}}
             <div style="margin-top:0.75rem;">
-                <form method="POST" action="{{ route('settings.sipcaller.refresh_robot') }}" style="display:inline;" onsubmit="return confirm('Se actualizará la lista de campañas del robot en Bitrix con las campañas SipCaller ACTUALES. Continuar?');">
+                <form method="POST" action="{{ route('settings.sipcaller.refresh_robot') }}" style="display:inline;" onsubmit="return confirm(@js(__('app.robot_refresh_confirm')));">
                     @csrf
                     <input type="hidden" name="bx_ctx" value="{{ $baseParams['bx_ctx'] ?? '' }}">
                     <button type="submit" class="btn btn-secondary">
-                        🔄 Refrescar robot (campañas SipCaller nuevas)
+                        {{ __('app.robot_refresh_button') }}
                     </button>
                 </form>
             </div>
@@ -106,10 +106,10 @@
 
             <div class="card">
                 <h2 style="margin:0 0 0.85rem; font-size:1.05rem;">{{ __('app.settings_help_title') }}</h2>
-                <ul class="clean stack-sm muted">
-                    <li>🔹 <strong>{{ __('app.account_id') }}:</strong> {{ __('app.settings_help_account_id') }}</li>
-                    <li>🔹 <strong>{{ __('app.api_key_token') }}:</strong> {{ __('app.settings_help_api_key') }}</li>
-                    <li>🔹 <strong>{{ __('app.webhook_secret') }}:</strong> {{ __('app.settings_help_webhook_secret') }}</li>
+                <ul class="clean marked stack-sm muted">
+                    <li> <strong>{{ __('app.account_id') }}:</strong> {{ __('app.settings_help_account_id') }}</li>
+                    <li><strong>{{ __('app.api_key_token') }}:</strong> {{ __('app.settings_help_api_key') }}</li>
+                    <li><strong>{{ __('app.webhook_secret') }}:</strong> {{ __('app.settings_help_webhook_secret') }}</li>
                 </ul>
             </div>
 
